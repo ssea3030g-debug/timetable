@@ -4,13 +4,15 @@
 //   PUT /state    내 코드로 시간표 데이터 저장
 //   GET /public       '모두의 시간표'에 공개된 사람 목록 (누구나, 읽기 전용)
 //   GET /public/<id>  공개된 시간표 하나 (누구나, 읽기 전용)
-// 시간표를 저장하거나 불러올 때(GET/PUT /state) 서버가 '모두의 시간표' 목록에도 자동으로 올려 둠.
+// 시간표를 저장하거나 불러올 때(GET/PUT /state) 서버가 '모두의 시간표' 목록에도 자동으로 올려 둠(공개 안내를 보여 주는 앱 버전의 요청만).
 // 올라가는 것: '익명 xxxx' 이름, 담은 수업, 신청 상태, 직접 추가한 학원 수업. 코드·후보·내 일정(자습 메모)은 올라가지 않음.
 // 사용자마다 자기 "코드"(예: 0310손서영)를 앱에 적으면 그 코드의 SHA-256 값이 저장 칸 이름이 됨.
 // 코드 자체는 서버에 저장하지 않고, 같은 코드를 아는 사람만 같은 칸에 읽고 쓸 수 있음.
 // 일반 설정(wrangler.toml [vars]): ALLOWED_ORIGINS
 export const MAX_BYTES = 300000;
 export const MIN_CODE = 4, MAX_CODE = 100;
+// 앱이 '저장하면 모두의 시간표에 보여요'라는 안내를 보여 주는 버전일 때만 X-Notice 헤더를 보냄. 이 헤더가 없는 예전 앱의 시간표는 공개 목록에 올리지 않음.
+export const NOTICE_VERSION = '2';
 
 function cors(req, env) {
   const origin = req.headers.get('Origin') || '';
@@ -21,7 +23,7 @@ function cors(req, env) {
     headers: {
       'Access-Control-Allow-Origin': allowed.length ? (allowed.includes(origin) ? origin : allowed[0]) : '*',
       'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, X-App-Key',
+      'Access-Control-Allow-Headers': 'Content-Type, X-App-Key, X-Notice',
       'Access-Control-Max-Age': '86400',
       Vary: 'Origin'
     }
@@ -130,13 +132,14 @@ export async function handle(req, env) {
     return json({ ok: true }, 200, c.headers);
   }
   if (url.pathname !== '/state') return json({ error: '없는 주소예요.' }, 404, c.headers);
+  const notice = req.headers.get('X-Notice') === NOTICE_VERSION;
   const stub = env.STATE.get(env.STATE.idFromName(await slotName(code)));
 
   if (req.method === 'GET') {
     const r = await stub.fetch('https://store/state', { method: 'GET' });
     if (r.status === 404) return json({ error: '저장된 내용이 아직 없어요.' }, 404, c.headers);
     const text = await r.text();
-    try { await mirror(env, code, JSON.parse(text)); } catch { /* 무시 */ }
+    if (notice) { try { await mirror(env, code, JSON.parse(text)); } catch { /* 무시 */ } }
     return new Response(text, { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', ...c.headers } });
   }
   if (req.method === 'PUT') {
@@ -146,7 +149,7 @@ export async function handle(req, env) {
     try { data = JSON.parse(body); } catch { return json({ error: 'JSON 형식이 아니에요.' }, 400, c.headers); }
     if (!data || typeof data !== 'object' || Array.isArray(data)) return json({ error: '올바른 시간표 데이터가 아니에요.' }, 400, c.headers);
     await stub.fetch('https://store/state', { method: 'PUT', body: JSON.stringify(data) });
-    await mirror(env, code, data);
+    if (notice) await mirror(env, code, data);
     return json({ ok: true }, 200, c.headers);
   }
   return json({ error: '지원하지 않는 방식이에요.' }, 405, c.headers);

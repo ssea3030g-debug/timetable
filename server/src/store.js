@@ -25,6 +25,13 @@ export class Registry extends DurableObject {
   async fetch(req) {
     const url = new URL(req.url);
     const st = this.ctx.storage;
+    // 공개 안내를 보여 주지 않던 예전 앱으로 올라간 항목은 한 번만 모두 비움 (안내를 보여 주는 버전이 다시 올림)
+    if ((await st.get('gen')) !== 2) {
+      const all = await st.list({ prefix: 'm:' });
+      const keys = [...all.keys()].flatMap(k => [k, 'p:' + k.slice(2)]);
+      for (let i = 0; i < keys.length; i += 100) await st.delete(keys.slice(i, i + 100));
+      await st.put('gen', 2);
+    }
     const jsonRes = (body, status) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status: status || 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
     if (url.pathname === '/list' && req.method === 'GET') {
       const m = await st.list({ prefix: 'm:' });

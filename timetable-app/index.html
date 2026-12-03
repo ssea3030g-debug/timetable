@@ -659,7 +659,7 @@ function adopt(r){
 async function pull(){
   const sv=srv();
   if(sv){
-    const res=await fetch(sv.url+'/state',{headers:{'X-App-Key':encodeURIComponent(sv.pass.normalize('NFC').trim())},cache:'no-store'});
+    const res=await fetch(sv.url+'/state',{headers:{'X-App-Key':encodeURIComponent(sv.pass.normalize('NFC').trim()),'X-Notice':'2'},cache:'no-store'});
     if(res.status===404)return null;
     if(res.status===401)throw new Error('코드를 4글자 이상 적어 주세요.');
     if(res.status===403)throw new Error('이 주소에서는 서버를 쓸 수 없어요(서버 설정의 허용 주소를 확인하세요).');
@@ -680,7 +680,7 @@ async function push(retry){
   const sv=srv();
   if(sv){
     try{
-      const res=await fetch(sv.url+'/state',{method:'PUT',headers:{'X-App-Key':encodeURIComponent(sv.pass.normalize('NFC').trim()),'Content-Type':'application/json'},body:snap()});
+      const res=await fetch(sv.url+'/state',{method:'PUT',headers:{'X-App-Key':encodeURIComponent(sv.pass.normalize('NFC').trim()),'Content-Type':'application/json','X-Notice':'2'},body:snap()});
       if(res.status===401)throw new Error('코드를 4글자 이상 적어 주세요.');
       if(!res.ok)throw new Error('저장 실패 '+res.status);
       syncMsg='내 코드로 서버에 저장 중 · '+nowTime()+'에 저장했어요.';paintSync();

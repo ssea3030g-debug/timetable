@@ -38,8 +38,8 @@ function fakeRegistry(max = 300) {
   };
 }
 const mk = (over = {}) => ({ ALLOWED_ORIGINS: ORIGIN, STATE: fakeState(), REGISTRY: fakeRegistry(), ...over });
-const req = (path, { method = 'GET', code = '0310손서영', origin = ORIGIN, body } = {}) =>
-  new Request('https://x.workers.dev' + path, { method, body, headers: { Origin: origin, 'X-App-Key': encodeURIComponent(code), 'Content-Type': 'application/json' } });
+const req = (path, { method = 'GET', code = '0310손서영', origin = ORIGIN, body, notice = true } = {}) =>
+  new Request('https://x.workers.dev' + path, { method, body, headers: { Origin: origin, 'X-App-Key': encodeURIComponent(code), 'Content-Type': 'application/json', ...(notice ? { 'X-Notice': '2' } : {}) } });
 const DATA = { v: 1, t: 123, on: { a1: true }, ov: {}, cu: [] };
 
 test('health 는 코드 없이도 열림', async () => {
@@ -186,4 +186,14 @@ test('공개 내용은 허용한 필드만 남고 HTML 글자는 제거됨', asy
   assert.equal('secret' in c.state, false);
   assert.equal(cleanPublic({ name: '', state: {} }).name, '익명');
   assert.equal(cleanPublic({ name: 'a', state: [] }), null);
+});
+
+test('공개 안내를 보여 주지 않는 예전 앱(X-Notice 없음)의 시간표는 공개 목록에 올리지 않음', async () => {
+  const env = mk();
+  await handle(req('/state', { method: 'PUT', body: JSON.stringify(DATA2), notice: false }), env);
+  assert.deepEqual(await listOf(env), []);
+  assert.equal((await handle(req('/state', { notice: false }), env)).status, 200); // 불러오기도 마찬가지
+  assert.deepEqual(await listOf(env), []);
+  await handle(req('/state'), env); // 안내를 보여 주는 새 앱으로 불러오면 올라감
+  assert.equal((await listOf(env)).length, 1);
 });
