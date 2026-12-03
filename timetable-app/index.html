@@ -163,6 +163,12 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 .row.cand:hover,.row.cand:focus-within{opacity:1}
 .star{font:inherit;font-size:12px;font-weight:600;cursor:pointer;border-radius:8px;padding:5px 10px;border:1.5px solid var(--line);background:transparent;color:var(--muted)}
 .star[aria-pressed="true"]{border-color:var(--soc);color:var(--soc);background:color-mix(in oklab,var(--soc) 14%,var(--surface))}
+.cform select,.cform input[type=date]{font:inherit;font-size:14px;padding:9px 10px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--fg);min-width:0;width:100%}
+.chk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--fg)}
+.chk input{width:18px;height:18px;flex:none}
+#pub{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+#pub input[type=text]{font:inherit;font-size:14px;padding:9px 10px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--fg);min-width:0;width:100%}
+#pub[hidden]{display:none}
 .none{padding:24px 12px;text-align:center;color:var(--muted);font-size:13px}
 </style>
 
@@ -183,6 +189,14 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
       <input id="sync-pass" type="text" placeholder="내 코드 (예: 0310손서영)" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="내 코드">
     </div>
     <div class="shbar"><button type="button" class="tab" id="sync-srv">저장 시작</button><button type="button" class="reset" id="sync-off" hidden>이 기기 연결 해제</button></div>
+    <div id="pub" hidden>
+      <h2 style="font-size:14px;margin:0">모두의 시간표에 공개</h2>
+      <label class="chk"><input type="checkbox" id="pub-on"> 내 시간표를 공개하기</label>
+      <input id="pub-name" type="text" maxlength="20" placeholder="공개할 이름 (예: 서영)" autocomplete="off" aria-label="공개할 이름">
+      <label class="chk"><input type="checkbox" id="pub-cu"> 내 일정(자습·메모)도 보이기</label>
+      <p class="note" id="pub-msg"></p>
+      <p class="note">공개하면 이 이름과 담은 수업·신청 상태가 '모두의 시간표' 사이트에서 누구나 볼 수 있어요. 내 코드는 공개되지 않고, 끄면 바로 내려가요. <a href="view/" target="_blank" rel="noopener">모두의 시간표 보기</a></p>
+    </div>
     <details>
       <summary>내 코드는 뭐예요?</summary>
       <ol>
@@ -209,6 +223,7 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 
   <section>
     <h2>수업 고르기</h2>
+    <div class="shbar"><button type="button" class="tab" id="uc-add">＋ 목록에 없는 학원 수업 추가</button></div>
     <div class="tabs" id="tabs"></div>
     <div class="filters">
       <div class="fchips" id="sjchips"></div>
@@ -239,6 +254,14 @@ const ITEMS=[{"id":"a1","st":"c","s":"kor","t":"손창빈","d":"국어 시즌1 (
 const CKEY='winter-tt-custom-v1';
 let CUSTOM=[];try{CUSTOM=JSON.parse(localStorage.getItem(CKEY)||'[]')||[]}catch(e){CUSTOM=[]}
 CUSTOM.forEach(c=>ITEMS.push(c));
+const UKEY='winter-tt-ucourses-v1';
+function cleanUC(c){
+  return c&&typeof c.id==='string'&&typeof c.d==='string'&&Array.isArray(c.days)&&c.days.length&&/^\d\d:\d\d$/.test(c.a||'')&&/^\d\d:\d\d$/.test(c.b||'')&&SUBJ[c.s]&&c.s!=='my'
+    ?{id:String(c.id).slice(0,24),ucourse:1,s:c.s,t:String(c.t||'').slice(0,30),d:c.d.slice(0,60),ac:String(c.ac||'').slice(0,20),k:c.k==='특강'?'특강':'정규반',n:String(c.n||'').slice(0,6),sd:/^\d{4}-\d\d-\d\d$/.test(c.sd||'')?c.sd:'',note:String(c.note||'').slice(0,60),st:'c',a:c.a,b:c.b,days:c.days.filter(d=>DAYS.includes(d))}
+    :null;
+}
+let UC=[];try{UC=(JSON.parse(localStorage.getItem(UKEY)||'[]')||[]).map(cleanUC).filter(Boolean)}catch(e){UC=[]}
+UC.forEach(c=>ITEMS.push(c));
 const KEY='winter-tt-v2',FKEY='winter-tt-filters-v1';
 const mins=s=>{const [h,m]=s.split(':').map(Number);return h*60+m};
 const band=i=>mins(i.a)<780?0:mins(i.a)<1080?1:2;
@@ -275,7 +298,7 @@ const SOPT=[['c','미신청'],['closed','마감'],['w','신청중·대기'],['ok
 const sval=i=>i.st==='c'?(i.closed?'closed':'c'):i.st;
 const ctl=i=>`<div class="ctl"><select id="st-${i.id}" data-st="${i.id}" aria-label="신청 상태">${SOPT.map(([v,l])=>`<option value="${v}"${sval(i)===v?' selected':''}>${l}</option>`).join('')}</select>`+
   `${i.st==='w'?`<input id="q-${i.id}" data-q="${i.id}" type="number" inputmode="numeric" min="1" placeholder="대기 번호" value="${i.q||''}" aria-label="대기 번호">`:''}`+
-  `<button type="button" class="star" data-cand="${i.id}" aria-pressed="${!!CAND[i.id]}">${CAND[i.id]?'★ 후보':'☆ 후보'}</button></div>`;
+  `<button type="button" class="star" data-cand="${i.id}" aria-pressed="${!!CAND[i.id]}">${CAND[i.id]?'★ 후보':'☆ 후보'}</button>${i.ucourse?`<button type="button" class="star" data-uedit="${i.id}">수정</button>`:''}</div>`;
 const stLabel=it=>it.lab?it.lab:it.st==='ok'?'신청완료':it.st==='w'?(it.q?'대기 '+it.q:it.ord?'신청중 · 순번 '+it.ord:'신청중(대기 포함)'):it.closed?'미신청 · 마감':'미신청';
 
 function clashes(){
@@ -359,7 +382,7 @@ function renderList(cl,bad){
     return `<div class="grp s-${s}">${SUBJ[s]}<span>${its.length}개 · ${its.filter(i=>on[i.id]).length}개 담음</span></div>`+its.map(i=>
       `<div class="row s-${i.s}${on[i.id]?'':' off'}${CAND[i.id]?' cand':''}"><div class="when"><b>${i.days.length>3?'매일':i.days.join('·')}</b>${i.a}–${i.b}</div>`+
       `<div class="what"><div class="n"><em>${CAND[i.id]?'★ ':''}${esc(tname(i))}</em> ${esc(i.d)}${i.n?` (${i.n}회)`:''}</div>`+
-      `<div class="m">${i.ac?`<span class="pill ac">${esc(i.ac)}</span>`:''}<span class="pill">${i.k}</span>`+
+      `<div class="m">${i.ac?`<span class="pill ac">${esc(i.ac)}</span>`:''}<span class="pill">${i.k}</span>${i.ucourse?'<span class="pill">내가 추가</span>':''}`+
       `${i.st!=='c'||i.closed?`<span class="pill">${stLabel(i)}</span>`:''}`+
       `${i.sd?`<span>개강 ${md(i.sd)}</span>`:''}${i.per?`<span class="pill">${esc(i.per)}</span>`:''}`+
       `${i.note?`<span class="nt">${esc(i.note)}</span>`:''}`+
@@ -373,6 +396,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-id]');
   if(b){on[b.dataset.id]=!on[b.dataset.id];save();render();return}
   const cd=e.target.closest('[data-cand]');if(cd){const k=cd.dataset.cand;if(CAND[k])delete CAND[k];else CAND[k]=true;saveCand();render();return}
+  const ue=e.target.closest('[data-uedit]');if(ue){openUC({id:ue.dataset.uedit});return}
   const cu=e.target.closest('[data-cu]');if(cu){openCust({id:cu.dataset.cu});return}
   const cell=e.target.closest('.cell[data-day]');if(cell){openCust({day:cell.dataset.day,band:+cell.dataset.band});return}
   const t=e.target.closest('[data-mode]');if(t){F.mode=t.dataset.mode;saveF();renderListOnly();return}
@@ -435,6 +459,96 @@ function openCust(o){
     on[rec.id]=true;save();saveCustom();closeCust();render();
   };
   $('cu-title').focus();
+}
+
+/* ---- 목록에 없는 학원 수업 직접 추가 ---- */
+const saveUC=()=>{try{localStorage.setItem(UKEY,JSON.stringify(UC))}catch(e){}touch()};
+function closeUC(){const m=$('uc-modal');if(m)m.remove()}
+function openUC(o){
+  closeUC();
+  const ed=o.id?UC.find(c=>c.id===o.id):null;
+  const cur=ed||{ac:'',s:'math',t:'',d:'',k:'정규반',n:'',sd:'',days:['토'],a:'18:30',b:'22:00'};
+  const acs=[...new Set(ITEMS.map(i=>i.ac).filter(Boolean))];
+  const days=new Set(cur.days);
+  const m=document.createElement('div');m.id='uc-modal';m.className='modal';
+  m.innerHTML=`<form class="cform" id="uc-form" novalidate><h3>${ed?'학원 수업 고치기':'목록에 없는 학원 수업 추가'}</h3>
+  <label>학원명<input id="uc-ac" type="text" list="uc-acs" maxlength="20" placeholder="예: 대치 OO학원" value="${esc(cur.ac)}" autocomplete="off"><datalist id="uc-acs">${acs.map(a=>`<option value="${esc(a)}"></option>`).join('')}</datalist></label>
+  <label>과목<select id="uc-s">${Object.entries(SUBJ).filter(([k])=>k!=='my').map(([k,v])=>`<option value="${k}"${cur.s===k?' selected':''}>${v}</option>`).join('')}</select></label>
+  <label>강사명<input id="uc-t" type="text" maxlength="30" placeholder="예: 홍길동" value="${esc(cur.t)}" autocomplete="off"></label>
+  <label>강의명<input id="uc-d" type="text" maxlength="60" placeholder="예: 수능 정규반 시즌1" value="${esc(cur.d)}" autocomplete="off"></label>
+  <div class="ctimes"><label>구분<select id="uc-k"><option${cur.k==='정규반'?' selected':''}>정규반</option><option${cur.k==='특강'?' selected':''}>특강</option></select></label><label>횟수 (선택)<input id="uc-n" type="text" maxlength="6" placeholder="예: 12" value="${esc(cur.n)}" autocomplete="off"></label></div>
+  <div><div class="count">요일</div><div class="cdays" id="uc-days">${DAYS.map(d=>`<button type="button" class="fc" data-ud="${d}" aria-pressed="${days.has(d)}">${d}</button>`).join('')}</div></div>
+  <div class="ctimes"><label>시작<input id="uc-a" type="time" value="${cur.a}"></label><label>끝<input id="uc-b" type="time" value="${cur.b}"></label></div>
+  <label>개강일 (선택)<input id="uc-sd" type="date" value="${esc(cur.sd||'')}"></label>
+  <p class="bad" id="uc-err" hidden></p>
+  <div class="cbtn"><button type="submit" class="pri">저장</button><button type="button" id="uc-cancel">취소</button>${ed?'<button type="button" class="del" id="uc-del">삭제</button>':''}</div></form>`;
+  document.body.appendChild(m);
+  const err=t=>{const e=$('uc-err');e.textContent=t;e.hidden=!t};
+  m.addEventListener('click',e=>{
+    if(e.target===m){closeUC();return}
+    const d=e.target.closest('[data-ud]');if(d){const k=d.dataset.ud;days.has(k)?days.delete(k):days.add(k);d.setAttribute('aria-pressed',days.has(k))}
+  });
+  $('uc-cancel').onclick=closeUC;
+  const del=$('uc-del');if(del)del.onclick=()=>{
+    const k=ITEMS.indexOf(ed);if(k>=0)ITEMS.splice(k,1);UC=UC.filter(x=>x!==ed);
+    delete on[ed.id];delete CAND[ed.id];delete OV[ed.id];
+    save();saveOV();saveCand();saveUC();closeUC();render();
+  };
+  $('uc-form').onsubmit=ev=>{
+    ev.preventDefault();
+    const ac=$('uc-ac').value.trim(),t=$('uc-t').value.trim(),d=$('uc-d').value.trim(),a=$('uc-a').value,b=$('uc-b').value;
+    if(!ac)return err('학원명을 적어 주세요.');
+    if(!t)return err('강사명을 적어 주세요.');
+    if(!d)return err('강의명을 적어 주세요.');
+    if(!days.size)return err('요일을 하나 이상 고르세요.');
+    if(!a||!b||mins(b)<=mins(a))return err('시작과 끝 시간을 확인하세요.');
+    const rec=cleanUC({id:ed?ed.id:'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),s:$('uc-s').value,t,d,ac,k:$('uc-k').value,n:$('uc-n').value.trim(),sd:$('uc-sd').value,a,b,days:DAYS.filter(x=>days.has(x))});
+    if(!rec)return err('입력 내용을 확인하세요.');
+    if(ed)Object.assign(ed,rec);else{UC.push(rec);ITEMS.push(rec);ORIG[rec.id]={st:'c'};on[rec.id]=true}
+    save();saveUC();closeUC();render();
+  };
+  $('uc-ac').focus();
+}
+$('uc-add').addEventListener('click',()=>openUC({}));
+
+/* ---- 모두의 시간표 공개 설정 ---- */
+const PUBKEY='winter-tt-public-v1';
+let PUB={on:false,name:'',cu:false,sent:false};
+try{Object.assign(PUB,JSON.parse(localStorage.getItem(PUBKEY)||'{}')||{})}catch(e){}
+function savePubLocal(){try{localStorage.setItem(PUBKEY,JSON.stringify(PUB))}catch(e){}}
+function savePub(){savePubLocal();touch()}
+function pubMsg(t,bad){const el=$('pub-msg');if(!el)return;el.textContent=t||'';el.className=bad?'bad':'note'}
+function paintPub(){
+  if(!SYNC)return;
+  const sv=srv(),p=$('pub');p.hidden=!sv;
+  if(!sv)return;
+  $('pub-on').checked=!!PUB.on;$('pub-cu').checked=!!PUB.cu;
+  if(document.activeElement!==$('pub-name'))$('pub-name').value=PUB.name||'';
+}
+const pubBody=()=>JSON.stringify({name:PUB.name.trim(),state:{v:1,on:Object.fromEntries(Object.entries(on).filter(([,v])=>v)),ov:OV,uc:UC,cu:PUB.cu?CUSTOM:[]}});
+async function syncPublic(){
+  const sv=srv();if(!sv||!(PUB.on||PUB.sent))return;
+  const hdr={'X-App-Key':encodeURIComponent(sv.pass.normalize('NFC').trim()),'Content-Type':'application/json'};
+  try{
+    if(PUB.on&&PUB.name.trim()){
+      const res=await fetch(sv.url+'/public',{method:'PUT',headers:hdr,body:pubBody()});
+      if(!res.ok)throw new Error(res.status===507?'공개 목록이 가득 찼어요.':res.status===413?'공개할 내용이 너무 커요.':'공개하지 못했어요('+res.status+')');
+      PUB.sent=true;savePubLocal();pubMsg('공개 중 · '+nowTime()+'에 갱신했어요.');
+    }else if(PUB.sent){
+      const res=await fetch(sv.url+'/public',{method:'DELETE',headers:hdr});
+      if(!res.ok)throw new Error('공개를 내리지 못했어요('+res.status+')');
+      PUB.sent=false;savePubLocal();pubMsg('공개를 내렸어요.');
+    }
+  }catch(e){pubMsg((e&&e.message&&!/fetch/i.test(e.message))?e.message:'공개 설정을 저장하지 못했어요. 인터넷을 확인하세요.',true)}
+}
+function initPub(){
+  const changed=()=>{
+    const name=$('pub-name').value.trim().slice(0,20);
+    if($('pub-on').checked&&!name){$('pub-on').checked=false;pubMsg('공개할 이름을 먼저 적어 주세요.',true);return}
+    PUB.on=$('pub-on').checked;PUB.name=name;PUB.cu=$('pub-cu').checked;savePub();syncPublic();
+  };
+  ['pub-on','pub-cu'].forEach(id=>$(id).addEventListener('change',changed));
+  $('pub-name').addEventListener('change',()=>{PUB.name=$('pub-name').value.trim().slice(0,20);savePub();if(PUB.on)syncPublic()});
 }
 
 /* ---- 시간표 사진 만들기·저장·공유 ---- */
@@ -554,19 +668,27 @@ const connected=()=>!!(srv()||token());
 const nowTime=()=>new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
 const localT=()=>+lget(MKEY)||0;
 function touch(){if(!SYNC)return;lset(MKEY,String(Date.now()));clearTimeout(timer);if(connected())timer=setTimeout(push,1500)}
-const snap=()=>JSON.stringify({v:1,t:localT(),on:Object.fromEntries(Object.entries(on).filter(([,v])=>v)),ov:OV,cu:CUSTOM,cd:candList()});
+const snap=()=>JSON.stringify({v:1,t:localT(),on:Object.fromEntries(Object.entries(on).filter(([,v])=>v)),ov:OV,cu:CUSTOM,uc:UC,cd:candList(),pb:{on:PUB.on,name:PUB.name,cu:PUB.cu}});
 const b64e=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,'')),c=>c.charCodeAt(0)));
 const API=()=>`https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${SYNC.path}`;
 const hdr=()=>({Authorization:'Bearer '+token(),Accept:'application/vnd.github+json'});
 function setMsg(t,bad){const el=$('sync-msg');el.textContent=t;el.className=bad?'bad':'note'}
 function paintSync(){
+  if(typeof paintPub==='function')try{paintPub()}catch(e){}
   const sv=srv(),on_=connected();
   $('sync-off').hidden=!on_;$('sync-pass').value='';
   $('sync-url').value=sv?sv.url:((SYNC&&SYNC.server)||'');
   setMsg(syncMsg||(sv?'내 코드로 서버에 저장 중 · 담은 수업, 신청 상태, 내 일정을 바꾸면 자동으로 저장돼요.':on_?'GitHub에 연결됨 · 바꾸면 자동으로 저장돼요.':'연결하지 않았어요. 내 코드를 적으면 이 기기의 내용이 서버에 저장되고, 같은 코드를 적은 다른 기기에서도 볼 수 있어요.'));
 }
 function adopt(r){
+  if(Array.isArray(r.uc)){
+    UC.forEach(c=>{const k=ITEMS.indexOf(c);if(k>=0)ITEMS.splice(k,1)});
+    UC=r.uc.map(cleanUC).filter(Boolean);
+    UC.forEach(c=>{ORIG[c.id]={st:'c'};ITEMS.push(c)});
+    try{localStorage.setItem(UKEY,JSON.stringify(UC))}catch(e){}
+  }
+  if(r.pb&&typeof r.pb==='object'){PUB.on=!!r.pb.on;PUB.name=String(r.pb.name||'').slice(0,20);PUB.cu=!!r.pb.cu;savePubLocal();paintPub()}
   if(Array.isArray(r.cd)){CAND={};r.cd.forEach(k=>{if(typeof k==='string')CAND[k]=true});try{localStorage.setItem(CDKEY,JSON.stringify(candList()))}catch(e){}}
   if(Array.isArray(r.cu)){
     CUSTOM.forEach(c=>{const k=ITEMS.indexOf(c);if(k>=0)ITEMS.splice(k,1)});
@@ -608,7 +730,7 @@ async function push(retry){
       const res=await fetch(sv.url+'/state',{method:'PUT',headers:{'X-App-Key':encodeURIComponent(sv.pass.normalize('NFC').trim()),'Content-Type':'application/json'},body:snap()});
       if(res.status===401)throw new Error('코드를 4글자 이상 적어 주세요.');
       if(!res.ok)throw new Error('저장 실패 '+res.status);
-      syncMsg='내 코드로 서버에 저장 중 · '+nowTime()+'에 저장했어요.';paintSync();
+      syncMsg='내 코드로 서버에 저장 중 · '+nowTime()+'에 저장했어요.';paintSync();syncPublic();
     }catch(e){syncMsg=(e&&e.message&&!/fetch/i.test(e.message))?e.message:'저장하지 못했어요. 인터넷과 서버 주소를 확인하세요.';setMsg(syncMsg,true)}
     return;
   }
@@ -632,9 +754,9 @@ async function syncNow(){
   }catch(e){syncMsg=(e&&e.message&&!/fetch/i.test(e.message))?e.message:'불러오지 못했어요. 인터넷과 서버 주소를 확인하세요.';setMsg(syncMsg,true)}
 }
 if(SYNC){
-  $('sync').hidden=false;if(SYNC.server)$('sync-url').hidden=true;paintSync();syncNow();
+  $('sync').hidden=false;if(SYNC.server)$('sync-url').hidden=true;initPub();paintSync();syncNow();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow()});
-  $('sync-off').addEventListener('click',()=>{try{localStorage.removeItem(TKEY);localStorage.removeItem(SRVKEY)}catch(e){}sha=null;syncMsg='';paintSync()});
+  $('sync-off').addEventListener('click',async()=>{if(PUB.sent){PUB.on=false;await syncPublic()}try{localStorage.removeItem(TKEY);localStorage.removeItem(SRVKEY)}catch(e){}sha=null;syncMsg='';paintSync()});
   $('sync-srv').addEventListener('click',async()=>{
     let u=$('sync-url').value.trim().replace(/\/+$/,''),p=$('sync-pass').value.normalize('NFC').trim();
     if(!u){setMsg('서버 주소를 넣어 주세요.',true);return}

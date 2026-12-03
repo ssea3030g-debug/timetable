@@ -16,3 +16,39 @@ export class StateStore extends DurableObject {
     return new Response('', { status: 405 });
   }
 }
+
+// '모두의 시간표'에 공개하기로 한 사람들의 시간표를 모아 두는 Durable Object. 서버 하나에 한 개만 씀.
+// m:<id> 는 목록용 짧은 정보, p:<id> 는 시간표 본문. 공개를 끄면 둘 다 지워짐.
+export const MAX_ENTRIES = 300;
+
+export class Registry extends DurableObject {
+  async fetch(req) {
+    const url = new URL(req.url);
+    const st = this.ctx.storage;
+    const jsonRes = (body, status) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status: status || 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+    if (url.pathname === '/list' && req.method === 'GET') {
+      const m = await st.list({ prefix: 'm:' });
+      return jsonRes([...m.values()].map(v => JSON.parse(v)).sort((a, b) => b.t - a.t));
+    }
+    if (url.pathname === '/get' && req.method === 'GET') {
+      const v = await st.get('p:' + url.searchParams.get('id'));
+      return v ? jsonRes(v) : jsonRes({}, 404);
+    }
+    if (url.pathname === '/put' && req.method === 'PUT') {
+      const { id, meta, data } = await req.json();
+      if (!(await st.get('m:' + id))) {
+        const keys = await st.list({ prefix: 'm:', limit: MAX_ENTRIES + 1 });
+        if (keys.size >= MAX_ENTRIES) return jsonRes({ error: 'full' }, 507);
+      }
+      await st.put('m:' + id, JSON.stringify(meta));
+      await st.put('p:' + id, data);
+      return jsonRes({ ok: true });
+    }
+    if (url.pathname === '/del' && req.method === 'DELETE') {
+      const id = url.searchParams.get('id');
+      await st.delete(['m:' + id, 'p:' + id]);
+      return jsonRes({ ok: true });
+    }
+    return new Response('', { status: 405 });
+  }
+}

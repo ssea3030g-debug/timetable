@@ -12,9 +12,18 @@ ALLOWED_ORIGINS = "https://ssea3030g-debug.github.io"
 name = "STATE"
 class_name = "StateStore"
 
+# 공개하기로 한 시간표를 모아 두는 칸 (서버 하나에 한 개)
+[[durable_objects.bindings]]
+name = "REGISTRY"
+class_name = "Registry"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["StateStore"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Registry"]
 
 # 코드 무차별 대입 막기: 같은 주소에서 1분에 30번까지
 [[ratelimits]]
