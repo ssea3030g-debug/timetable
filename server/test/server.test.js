@@ -99,44 +99,78 @@ test('요청 제한에 걸리면 429', async () => {
   assert.equal(r.status, 429);
 });
 
-const PUB = { name: '서영', state: { v: 1, on: { a1: true, x1: true }, ov: { a1: { st: 'ok', closed: false } }, uc: [{ id: 'x1', s: 'eng', t: '김쌤', d: '수능 영어', ac: '우리학원', k: '정규반', n: '10', sd: '2027-01-02', a: '14:00', b: '17:00', days: ['토'] }], cu: [{ id: 'u1', s: 'my', d: '자습', note: '', a: '10:00', b: '12:00', days: ['월'] }] } };
-const pubReq = (path, o = {}) => new Request('https://x.workers.dev' + path, { method: o.method || 'GET', body: o.body, headers: { Origin: ORIGIN, ...(o.code === null ? {} : { 'X-App-Key': encodeURIComponent(o.code || '0310손서영') }), 'Content-Type': 'application/json' } });
+const DATA2 = { v: 1, t: 1700000000000, on: { a1: true, x1: true, u1: true }, ov: { a1: { st: 'ok', closed: false } },
+  uc: [{ id: 'x1', s: 'eng', t: '김쌤', d: '수능 영어', ac: '우리학원', k: '정규반', n: '10', sd: '2027-01-02', a: '14:00', b: '17:00', days: ['토'] }],
+  cu: [{ id: 'u1', s: 'my', d: '자습 메모', note: '비밀', a: '10:00', b: '12:00', days: ['월'] }], cd: ['a1'] };
+const pubReq = (path, o = {}) => new Request('https://x.workers.dev' + path, { method: 'GET', headers: { Origin: ORIGIN } });
+const listOf = async env => (await (await handle(pubReq('/public'), env)).json()).items;
 
-test('공개 목록·보기는 코드 없이 열리고, 공개하기는 코드가 필요함', async () => {
-  const env = mk();
-  assert.deepEqual(await (await handle(pubReq('/public', { code: null }), env)).json(), { items: [] });
-  assert.equal((await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify(PUB), code: 'ab' }), env)).status, 401);
-  assert.equal((await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify(PUB), code: null }), env)).status, 401);
+test('공개 목록은 코드 없이 열리고 처음에는 비어 있음', async () => {
+  assert.deepEqual(await listOf(mk()), []);
 });
-test('공개하면 목록에 나오고, 같은 코드로 다시 올리면 한 줄만 갱신됨', async () => {
+test('시간표를 저장하면 자동으로 공개 목록에 익명으로 올라감', async () => {
   const env = mk();
-  const r = await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify(PUB) }), env);
-  assert.equal(r.status, 200);
-  const id = (await r.json()).id;
-  assert.match(id, /^[0-9a-f]{16}$/);
-  await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify({ ...PUB, name: '서영2' }) }), env);
-  const list = (await (await handle(pubReq('/public', { code: null }), env)).json()).items;
-  assert.equal(list.length, 1);
-  assert.equal(list[0].name, '서영2');
-  assert.equal(list[0].n, 2);
-  const one = await (await handle(pubReq('/public/' + id, { code: null }), env)).json();
+  await handle(req('/state', { method: 'PUT', body: JSON.stringify(DATA2) }), env);
+  const items = await listOf(env);
+  assert.equal(items.length, 1);
+  assert.match(items[0].name, /^익명 [0-9a-f]{4}$/);
+  assert.equal(items[0].n, 2);
+  assert.equal(items[0].t, 1700000000000);
+  assert.equal(JSON.stringify(items).includes('0310'), false);
+});
+test('공개 본문에는 코드·후보·내 일정이 들어가지 않고 학원 수업은 들어감', async () => {
+  const env = mk();
+  await handle(req('/state', { method: 'PUT', body: JSON.stringify(DATA2) }), env);
+  const id = (await listOf(env))[0].id;
+  const one = await (await handle(pubReq('/public/' + id), env)).json();
   assert.equal(one.state.uc[0].d, '수능 영어');
-  assert.equal(one.state.cu[0].d, '자습');
+  assert.deepEqual(one.state.cu, []);
+  assert.equal('cd' in one.state, false);
+  assert.equal(JSON.stringify(one).includes('자습 메모'), false);
+  assert.equal('u1' in one.state.on, false);
+  assert.equal(JSON.stringify(one).includes('0310'), false);
 });
-test('공개 칸 이름에서 코드를 알아낼 수 없고, 다른 코드는 다른 칸', async () => {
+test('예전에 저장된 칸은 불러오기만 해도 공개 목록에 올라감', async () => {
   const env = mk();
-  const a = await (await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify(PUB) }), env)).json();
-  const b = await (await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify(PUB), code: '1111김철수' }), env)).json();
-  assert.notEqual(a.id, b.id);
-  assert.equal(JSON.stringify(a).includes('0310'), false);
+  const stub = env.STATE.get(env.STATE.idFromName('아무'));
+  // 같은 코드 칸에 직접 넣어 두기 (공개 목록에는 아직 없음)
+  const code = '0310손서영';
+  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('timetable:' + code)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  await env.STATE.get(hash).fetch('https://store/state', { method: 'PUT', body: JSON.stringify(DATA2) });
+  assert.deepEqual(await listOf(env), []);
+  assert.equal((await handle(req('/state'), env)).status, 200);
+  assert.equal((await listOf(env)).length, 1);
 });
-test('공개를 내리면 목록에서 사라지고 본문도 404', async () => {
+test('코드마다 공개 항목이 따로이고 같은 코드로 다시 저장하면 한 줄만 갱신됨', async () => {
   const env = mk();
-  const id = (await (await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify(PUB) }), env)).json()).id;
-  assert.equal((await handle(pubReq('/public', { method: 'DELETE' }), env)).status, 200);
-  assert.deepEqual((await (await handle(pubReq('/public', { code: null }), env)).json()).items, []);
-  assert.equal((await handle(pubReq('/public/' + id, { code: null }), env)).status, 404);
-  assert.equal((await handle(pubReq('/public/zzzz', { code: null }), env)).status, 404);
+  await handle(req('/state', { method: 'PUT', body: JSON.stringify(DATA2) }), env);
+  await handle(req('/state', { method: 'PUT', body: JSON.stringify({ ...DATA2, t: 1800000000000, on: { a1: true } }) }), env);
+  await handle(req('/state', { code: '1111김철수', method: 'PUT', body: JSON.stringify(DATA2) }), env);
+  const items = await listOf(env);
+  assert.equal(items.length, 2);
+  assert.notEqual(items[0].name, items[1].name);
+  assert.equal(items.find(i => i.t === 1800000000000).n, 1);
+});
+test('PUT /public 은 없고, 내 코드로 내 공개 항목만 지울 수 있음(다시 저장하면 다시 올라감)', async () => {
+  const env = mk();
+  await handle(req('/state', { method: 'PUT', body: JSON.stringify(DATA2) }), env);
+  await handle(req('/state', { code: '1111김철수', method: 'PUT', body: JSON.stringify(DATA2) }), env);
+  const hdr = code => ({ Origin: ORIGIN, 'X-App-Key': encodeURIComponent(code) });
+  assert.equal((await handle(new Request('https://x.workers.dev/public', { method: 'PUT', body: '{}', headers: hdr('0310손서영') }), env)).status, 404);
+  assert.equal((await handle(new Request('https://x.workers.dev/public', { method: 'DELETE', headers: hdr('0310손서영') }), env)).status, 200);
+  assert.equal((await listOf(env)).length, 1);
+  assert.equal((await handle(new Request('https://x.workers.dev/public', { method: 'DELETE', headers: hdr('ab') }), env)).status, 401);
+  await handle(req('/state', { method: 'PUT', body: JSON.stringify(DATA2) }), env);
+  assert.equal((await listOf(env)).length, 2);
+});
+test('공개 목록이 가득 차도 저장은 정상으로 됨', async () => {
+  const env = mk({ REGISTRY: fakeRegistry(0) });
+  assert.equal((await handle(req('/state', { method: 'PUT', body: JSON.stringify(DATA2) }), env)).status, 200);
+  assert.deepEqual(await listOf(env), []);
+});
+test('없는 공개 번호는 404', async () => {
+  assert.equal((await handle(pubReq('/public/zzzz'), mk())).status, 404);
+  assert.equal((await handle(pubReq('/public/0000000000000000'), mk())).status, 404);
 });
 test('공개 내용은 허용한 필드만 남고 HTML 글자는 제거됨', async () => {
   const dirty = { name: '<b>서영</b>', state: { on: { a1: true, bad: false }, ov: { a1: { st: 'hack', closed: false }, a2: { st: 'w', closed: 1, q: 5 } }, uc: [{ id: 'x', s: 'eng', t: '<img src=x>', d: 'ok', a: '14:00', b: '17:00', days: ['토', '없음'] }, { id: 'bad', a: 'x', b: 'y', days: ['토'] }], cu: 'nope', secret: 'x' } };
@@ -152,22 +186,4 @@ test('공개 내용은 허용한 필드만 남고 HTML 글자는 제거됨', asy
   assert.equal('secret' in c.state, false);
   assert.equal(cleanPublic({ name: '', state: {} }).name, '익명');
   assert.equal(cleanPublic({ name: 'a', state: [] }), null);
-});
-test('이름이 없거나 너무 크거나 목록이 가득 차면 거절', async () => {
-  const env = mk();
-  assert.equal((await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify({ name: 'x', state: [] }) }), env)).status, 400);
-  assert.equal((await handle(pubReq('/public', { method: 'PUT', body: 'x'.repeat(200001) }), env)).status, 413);
-  const full = mk({ REGISTRY: fakeRegistry(1) });
-  assert.equal((await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify(PUB), code: '1111김철수' }), full)).status, 200);
-  assert.equal((await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify(PUB), code: '2222이영희' }), full)).status, 507);
-});
-
-test('공개 이름을 안 정하면 칸마다 다른 익명 이름으로 보임', async () => {
-  const env = mk();
-  await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify({ name: '', state: PUB.state }) }), env);
-  await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify({ name: '  ', state: PUB.state }), code: '1111김철수' }), env);
-  const names = (await (await handle(pubReq('/public', { code: null }), env)).json()).items.map(i => i.name);
-  assert.equal(names.length, 2);
-  assert.ok(names.every(n => /^익명 [0-9a-f]{4}$/.test(n)));
-  assert.notEqual(names[0], names[1]);
 });

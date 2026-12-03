@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#f3f5f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d121d" media="(prefers-color-scheme: dark)">
 <title>모두의 시간표</title>
@@ -197,7 +199,7 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 <div class="wrap">
   <header class="vhead">
     <h1>모두의 시간표</h1>
-    <p class="note">시간표 앱에서 저장한 시간표가 기본으로 모여 있어요(공개를 끈 사람은 빠져요). 여기서는 보기만 할 수 있고, 내 시간표는 <a href="../">시간표 앱</a>에서 고쳐요.</p>
+    <p class="note">시간표를 저장한 사람들의 시간표가 익명 이름으로 모여 있어요. 여기서는 보기만 할 수 있어요.</p>
   </header>
 
   <section id="listView">
@@ -282,7 +284,7 @@ async function loadList(){
 function showList(){
   const q=$('q').value.trim().toLowerCase();
   const rows=PEOPLE.filter(p=>!q||String(p.name).toLowerCase().includes(q));
-  $('count').textContent=PEOPLE.length?`${rows.length}명 · 이름을 누르면 시간표를 볼 수 있어요`:'아직 공개 중인 시간표가 없어요. 시간표 앱에서 코드를 적어 저장하면 여기에 나와요.';
+  $('count').textContent=PEOPLE.length?`${rows.length}명 · 이름을 누르면 시간표를 볼 수 있어요`:'아직 올라온 시간표가 없어요.';
   $('people').innerHTML=rows.map(p=>`<button class="person" type="button" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><span>수업 ${p.n}개 · ${ago(p.t)}</span></button>`).join('');
 }
 async function openPerson(id){
@@ -310,5 +312,6 @@ $('q').addEventListener('input',showList);
 window.addEventListener('hashchange',route);
 loadList();route();
 </script>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 </body>
 </html>

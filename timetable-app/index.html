@@ -189,7 +189,7 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
       <input id="sync-pass" type="text" placeholder="내 코드 (예: 0310손서영)" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="내 코드">
     </div>
     <div class="shbar"><button type="button" class="tab" id="sync-srv">저장 시작</button><button type="button" class="reset" id="sync-off" hidden>이 기기 연결 해제</button></div>
-    <p class="note" id="pub-notice"><b>저장하면 내 시간표(담은 수업·신청 상태)가 '모두의 시간표'에 익명으로 공개돼요.</b> 코드와 후보 표시, 내 일정(자습·메모)은 공개되지 않아요. '이 기기 연결 해제'를 누르면 공개도 내려가요. <a href="view/" target="_blank" rel="noopener">모두의 시간표 보기</a></p>
+    <p class="note" id="pub-notice">저장하면 내 시간표(담은 수업·신청 상태)가 별도 사이트 '모두의 시간표'에 익명으로 보여요. 코드, 후보 표시, 내 일정(자습·메모)은 보이지 않아요.</p>
     <details>
       <summary>내 코드는 뭐예요?</summary>
       <ol>
@@ -505,16 +505,6 @@ function openUC(o){
 }
 $('uc-add').addEventListener('click',()=>openUC({}));
 
-/* ---- 모두의 시간표: 저장하면 기본으로 공개 (이름은 '익명', 담은 수업·신청 상태·직접 추가한 학원 수업만) ---- */
-const PUB={on:true,name:'',cu:false};
-function savePubLocal(){}
-function paintPub(){const n=$('pub-notice');if(n)n.hidden=!!srv()}
-function initPub(){}
-const pubHeaders=sv=>({'X-App-Key':encodeURIComponent(sv.pass.normalize('NFC').trim()),'Content-Type':'application/json'});
-const pubBody=()=>JSON.stringify({name:'',state:{v:1,on:Object.fromEntries(Object.entries(on).filter(([,v])=>v)),ov:OV,uc:UC,cu:[]}});
-async function syncPublic(){const sv=srv();if(!sv)return;try{await fetch(sv.url+'/public',{method:'PUT',headers:pubHeaders(sv),body:pubBody()})}catch(e){}}
-async function unpublish(){const sv=srv();if(!sv)return;try{await fetch(sv.url+'/public',{method:'DELETE',headers:pubHeaders(sv)})}catch(e){}}
-
 /* ---- 시간표 사진 만들기·저장·공유 ---- */
 const SJC={kor:'#b3261e',math:'#1d5fd0',eng:'#7a3fc4',sci:'#0c7c59',soc:'#b06a00',his:'#5a6472',sci2:'#0a7a8f',soc2:'#a23e86',ess:'#5c7a1c',my:'#546e7a'};
 const FONT='"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif';
@@ -639,7 +629,7 @@ const API=()=>`https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/
 const hdr=()=>({Authorization:'Bearer '+token(),Accept:'application/vnd.github+json'});
 function setMsg(t,bad){const el=$('sync-msg');el.textContent=t;el.className=bad?'bad':'note'}
 function paintSync(){
-  if(typeof paintPub==='function')try{paintPub()}catch(e){}
+  const nn=$('pub-notice');if(nn)nn.hidden=!!srv();
   const sv=srv(),on_=connected();
   $('sync-off').hidden=!on_;$('sync-pass').value='';
   $('sync-url').value=sv?sv.url:((SYNC&&SYNC.server)||'');
@@ -693,7 +683,7 @@ async function push(retry){
       const res=await fetch(sv.url+'/state',{method:'PUT',headers:{'X-App-Key':encodeURIComponent(sv.pass.normalize('NFC').trim()),'Content-Type':'application/json'},body:snap()});
       if(res.status===401)throw new Error('코드를 4글자 이상 적어 주세요.');
       if(!res.ok)throw new Error('저장 실패 '+res.status);
-      syncMsg='내 코드로 서버에 저장 중 · '+nowTime()+'에 저장했어요.';paintSync();syncPublic();
+      syncMsg='내 코드로 서버에 저장 중 · '+nowTime()+'에 저장했어요.';paintSync();
     }catch(e){syncMsg=(e&&e.message&&!/fetch/i.test(e.message))?e.message:'저장하지 못했어요. 인터넷과 서버 주소를 확인하세요.';setMsg(syncMsg,true)}
     return;
   }
@@ -717,9 +707,9 @@ async function syncNow(){
   }catch(e){syncMsg=(e&&e.message&&!/fetch/i.test(e.message))?e.message:'불러오지 못했어요. 인터넷과 서버 주소를 확인하세요.';setMsg(syncMsg,true)}
 }
 if(SYNC){
-  $('sync').hidden=false;if(SYNC.server)$('sync-url').hidden=true;initPub();paintSync();syncNow().then(()=>syncPublic());
+  $('sync').hidden=false;if(SYNC.server)$('sync-url').hidden=true;paintSync();syncNow();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow()});
-  $('sync-off').addEventListener('click',async()=>{await unpublish();try{localStorage.removeItem(TKEY);localStorage.removeItem(SRVKEY)}catch(e){}sha=null;syncMsg='';paintSync()});
+  $('sync-off').addEventListener('click',()=>{try{localStorage.removeItem(TKEY);localStorage.removeItem(SRVKEY)}catch(e){}sha=null;syncMsg='';paintSync()});
   $('sync-srv').addEventListener('click',async()=>{
     let u=$('sync-url').value.trim().replace(/\/+$/,''),p=$('sync-pass').value.normalize('NFC').trim();
     if(!u){setMsg('서버 주소를 넣어 주세요.',true);return}
@@ -728,7 +718,7 @@ if(SYNC){
     lset(SRVKEY,JSON.stringify({url:u,pass:p}));syncMsg='';
     try{
       const r=await pull();
-      if(r){adopt(r);syncPublic();syncMsg='이 코드로 저장돼 있던 내용을 불러왔어요.'}
+      if(r){adopt(r);syncMsg='이 코드로 저장돼 있던 내용을 불러왔어요.'}
       else{lset(MKEY,String(Date.now()));await push();syncMsg='처음 쓰는 코드예요. 이 기기의 내용을 저장했어요. 다른 기기에서도 같은 코드를 적으면 이 내용이 보여요.';paintSync();return}
     }catch(e){try{localStorage.removeItem(SRVKEY)}catch(_){}syncMsg=(e&&e.message&&!/fetch/i.test(e.message))?e.message:'서버에 연결하지 못했어요. 주소를 확인하세요.';paintSync();setMsg(syncMsg,true);return}
     paintSync();
