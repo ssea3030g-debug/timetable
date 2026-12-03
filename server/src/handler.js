@@ -40,9 +40,9 @@ const days = a => (Array.isArray(a) ? a : []).filter(d => typeof d === 'string' 
 // 공개용 시간표에서 허용한 필드만 남기고 길이를 제한 (HTML 이나 엉뚱한 값이 섞이지 않게)
 export function cleanPublic(body) {
   if (!body || typeof body !== 'object') return null;
-  const name = str(body.name, 20).trim();
+  const name = str(body.name, 20).trim() || '익명';
   const s = body.state;
-  if (!name || !s || typeof s !== 'object' || Array.isArray(s)) return null;
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return null;
   const on = {};
   for (const [k, v] of Object.entries(s.on && typeof s.on === 'object' ? s.on : {})) {
     if (v === true && k.length <= 30 && Object.keys(on).length < 800) on[str(k, 30)] = true;
@@ -122,9 +122,10 @@ export async function handle(req, env) {
       const clean = cleanPublic(parsed);
       if (!clean) return json({ error: '공개할 이름과 시간표를 확인해 주세요.' }, 400, c.headers);
       const t = Date.now();
+      const display = clean.name === '익명' ? '익명 ' + pid.slice(0, 4) : clean.name; // 이름이 없으면 칸마다 다른 익명 이름
       const r = await reg().fetch('https://registry/put', {
         method: 'PUT',
-        body: JSON.stringify({ id: pid, meta: { id: pid, name: clean.name, t, n: Object.keys(clean.state.on).length }, data: JSON.stringify({ name: clean.name, t, state: clean.state }) })
+        body: JSON.stringify({ id: pid, meta: { id: pid, name: display, t, n: Object.keys(clean.state.on).length }, data: JSON.stringify({ name: display, t, state: clean.state }) })
       });
       if (r.status === 507) return json({ error: '공개 목록이 가득 찼어요.' }, 507, c.headers);
       return json({ ok: true, id: pid }, 200, c.headers);

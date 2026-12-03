@@ -150,14 +150,24 @@ test('공개 내용은 허용한 필드만 남고 HTML 글자는 제거됨', asy
   assert.deepEqual(c.state.uc[0].days, ['토']);
   assert.deepEqual(c.state.cu, []);
   assert.equal('secret' in c.state, false);
-  assert.equal(cleanPublic({ name: '', state: {} }), null);
+  assert.equal(cleanPublic({ name: '', state: {} }).name, '익명');
   assert.equal(cleanPublic({ name: 'a', state: [] }), null);
 });
 test('이름이 없거나 너무 크거나 목록이 가득 차면 거절', async () => {
   const env = mk();
-  assert.equal((await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify({ name: '', state: PUB.state }) }), env)).status, 400);
+  assert.equal((await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify({ name: 'x', state: [] }) }), env)).status, 400);
   assert.equal((await handle(pubReq('/public', { method: 'PUT', body: 'x'.repeat(200001) }), env)).status, 413);
   const full = mk({ REGISTRY: fakeRegistry(1) });
   assert.equal((await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify(PUB), code: '1111김철수' }), full)).status, 200);
   assert.equal((await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify(PUB), code: '2222이영희' }), full)).status, 507);
+});
+
+test('공개 이름을 안 정하면 칸마다 다른 익명 이름으로 보임', async () => {
+  const env = mk();
+  await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify({ name: '', state: PUB.state }) }), env);
+  await handle(pubReq('/public', { method: 'PUT', body: JSON.stringify({ name: '  ', state: PUB.state }), code: '1111김철수' }), env);
+  const names = (await (await handle(pubReq('/public', { code: null }), env)).json()).items.map(i => i.name);
+  assert.equal(names.length, 2);
+  assert.ok(names.every(n => /^익명 [0-9a-f]{4}$/.test(n)));
+  assert.notEqual(names[0], names[1]);
 });

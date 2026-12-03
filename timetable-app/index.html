@@ -189,19 +189,23 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
       <input id="sync-pass" type="text" placeholder="내 코드 (예: 0310손서영)" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="내 코드">
     </div>
     <div class="shbar"><button type="button" class="tab" id="sync-srv">저장 시작</button><button type="button" class="reset" id="sync-off" hidden>이 기기 연결 해제</button></div>
+    <p class="note" id="pub-notice"><b>저장하면 내 시간표(담은 수업·신청 상태)가 '모두의 시간표'에 공개돼요.</b> 이름은 연결한 뒤에 정할 수 있고(안 정하면 '익명'), 코드와 후보 표시는 공개되지 않아요. 공개는 언제든 끌 수 있어요. <a href="view/" target="_blank" rel="noopener">모두의 시간표 보기</a></p>
     <div id="pub" hidden>
-      <h2 style="font-size:14px;margin:0">모두의 시간표에 공개</h2>
-      <label class="chk"><input type="checkbox" id="pub-on"> 내 시간표를 공개하기</label>
-      <input id="pub-name" type="text" maxlength="20" placeholder="공개할 이름 (예: 서영)" autocomplete="off" aria-label="공개할 이름">
-      <label class="chk"><input type="checkbox" id="pub-cu"> 내 일정(자습·메모)도 보이기</label>
-      <p class="note" id="pub-msg"></p>
-      <p class="note">공개하면 이 이름과 담은 수업·신청 상태가 '모두의 시간표' 사이트에서 누구나 볼 수 있어요. 내 코드는 공개되지 않고, 끄면 바로 내려가요. <a href="view/" target="_blank" rel="noopener">모두의 시간표 보기</a></p>
+      <div id="pub-main">
+        <h2 style="font-size:14px;margin:0">모두의 시간표에 공개</h2>
+        <label class="chk"><input type="checkbox" id="pub-on"> 내 시간표를 공개하기</label>
+        <input id="pub-name" type="text" maxlength="20" placeholder="공개할 이름 (비우면 '익명')" autocomplete="off" aria-label="공개할 이름">
+        <label class="chk"><input type="checkbox" id="pub-cu"> 내 일정(자습·메모)도 보이기</label>
+        <p class="note" id="pub-msg"></p>
+        <p class="note">공개 이름과 담은 수업·신청 상태가 '모두의 시간표'에서 누구나 보여요. 내 코드는 공개되지 않고, 끄면 바로 내려가요. <a href="view/" target="_blank" rel="noopener">모두의 시간표 보기</a></p>
+      </div>
     </div>
     <details>
       <summary>내 코드는 뭐예요?</summary>
       <ol>
-        <li>내 코드는 사람마다 따로 정하는 열쇠예요. 같은 코드를 적은 기기끼리만 같은 시간표를 보고, 코드가 다르면 완전히 다른 시간표예요. 코드를 아는 사람은 내 시간표를 볼 수 있으니 남이 알기 어렵게 정하세요. (예: 생일+이름+숫자)</li>
-        <li>코드는 4글자 이상이고 한글도 돼요. 서버에는 코드 자체가 아니라 암호화한 값만 저장돼요. 코드를 잊으면 같은 내용을 다시 볼 수 없으니 메모해 두세요.</li>
+        <li>내 코드는 내 시간표를 저장하고 고치는 열쇠예요. 같은 코드를 적은 기기끼리 같은 시간표를 고칠 수 있으니, 남에게 알려 주지 마세요. 코드가 다르면 완전히 다른 시간표예요.</li>
+        <li>코드는 4글자 이상이고 한글도 돼요. 서버에는 코드 자체가 아니라 암호화한 값만 저장돼요. 코드를 잊으면 같은 내용을 다시 고칠 수 없으니 메모해 두세요.</li>
+        <li>저장한 시간표는 기본으로 '모두의 시간표'에 공개돼요(담은 수업·신청 상태만, 코드는 아님). 끄고 싶으면 연결한 뒤 "모두의 시간표에 공개"를 끄세요.</li>
       </ol>
     </details>
   </section>
@@ -513,7 +517,7 @@ $('uc-add').addEventListener('click',()=>openUC({}));
 
 /* ---- 모두의 시간표 공개 설정 ---- */
 const PUBKEY='winter-tt-public-v1';
-let PUB={on:false,name:'',cu:false,sent:false};
+let PUB={on:true,name:'',cu:false,sent:false,decided:true};
 try{Object.assign(PUB,JSON.parse(localStorage.getItem(PUBKEY)||'{}')||{})}catch(e){}
 function savePubLocal(){try{localStorage.setItem(PUBKEY,JSON.stringify(PUB))}catch(e){}}
 function savePub(){savePubLocal();touch()}
@@ -521,6 +525,7 @@ function pubMsg(t,bad){const el=$('pub-msg');if(!el)return;el.textContent=t||'';
 function paintPub(){
   if(!SYNC)return;
   const sv=srv(),p=$('pub');p.hidden=!sv;
+  $('pub-notice').hidden=!!sv;
   if(!sv)return;
   $('pub-on').checked=!!PUB.on;$('pub-cu').checked=!!PUB.cu;
   if(document.activeElement!==$('pub-name'))$('pub-name').value=PUB.name||'';
@@ -530,7 +535,7 @@ async function syncPublic(){
   const sv=srv();if(!sv||!(PUB.on||PUB.sent))return;
   const hdr={'X-App-Key':encodeURIComponent(sv.pass.normalize('NFC').trim()),'Content-Type':'application/json'};
   try{
-    if(PUB.on&&PUB.name.trim()){
+    if(PUB.on){
       const res=await fetch(sv.url+'/public',{method:'PUT',headers:hdr,body:pubBody()});
       if(!res.ok)throw new Error(res.status===507?'공개 목록이 가득 찼어요.':res.status===413?'공개할 내용이 너무 커요.':'공개하지 못했어요('+res.status+')');
       PUB.sent=true;savePubLocal();pubMsg('공개 중 · '+nowTime()+'에 갱신했어요.');
@@ -544,7 +549,6 @@ async function syncPublic(){
 function initPub(){
   const changed=()=>{
     const name=$('pub-name').value.trim().slice(0,20);
-    if($('pub-on').checked&&!name){$('pub-on').checked=false;pubMsg('공개할 이름을 먼저 적어 주세요.',true);return}
     PUB.on=$('pub-on').checked;PUB.name=name;PUB.cu=$('pub-cu').checked;savePub();syncPublic();
   };
   ['pub-on','pub-cu'].forEach(id=>$(id).addEventListener('change',changed));
@@ -668,7 +672,7 @@ const connected=()=>!!(srv()||token());
 const nowTime=()=>new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
 const localT=()=>+lget(MKEY)||0;
 function touch(){if(!SYNC)return;lset(MKEY,String(Date.now()));clearTimeout(timer);if(connected())timer=setTimeout(push,1500)}
-const snap=()=>JSON.stringify({v:1,t:localT(),on:Object.fromEntries(Object.entries(on).filter(([,v])=>v)),ov:OV,cu:CUSTOM,uc:UC,cd:candList(),pb:{on:PUB.on,name:PUB.name,cu:PUB.cu}});
+const snap=()=>JSON.stringify({v:1,t:localT(),on:Object.fromEntries(Object.entries(on).filter(([,v])=>v)),ov:OV,cu:CUSTOM,uc:UC,cd:candList(),pb:{on:PUB.on,name:PUB.name,cu:PUB.cu,decided:PUB.decided}});
 const b64e=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,'')),c=>c.charCodeAt(0)));
 const API=()=>`https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${SYNC.path}`;
@@ -688,7 +692,7 @@ function adopt(r){
     UC.forEach(c=>{ORIG[c.id]={st:'c'};ITEMS.push(c)});
     try{localStorage.setItem(UKEY,JSON.stringify(UC))}catch(e){}
   }
-  if(r.pb&&typeof r.pb==='object'){PUB.on=!!r.pb.on;PUB.name=String(r.pb.name||'').slice(0,20);PUB.cu=!!r.pb.cu;savePubLocal();paintPub()}
+  if(r.pb&&typeof r.pb==='object'){PUB.on=!!r.pb.on;PUB.name=String(r.pb.name||'').slice(0,20);PUB.cu=!!r.pb.cu;PUB.decided=!!r.pb.decided;savePubLocal();paintPub()}
   if(Array.isArray(r.cd)){CAND={};r.cd.forEach(k=>{if(typeof k==='string')CAND[k]=true});try{localStorage.setItem(CDKEY,JSON.stringify(candList()))}catch(e){}}
   if(Array.isArray(r.cu)){
     CUSTOM.forEach(c=>{const k=ITEMS.indexOf(c);if(k>=0)ITEMS.splice(k,1)});
@@ -754,7 +758,7 @@ async function syncNow(){
   }catch(e){syncMsg=(e&&e.message&&!/fetch/i.test(e.message))?e.message:'불러오지 못했어요. 인터넷과 서버 주소를 확인하세요.';setMsg(syncMsg,true)}
 }
 if(SYNC){
-  $('sync').hidden=false;if(SYNC.server)$('sync-url').hidden=true;initPub();paintSync();syncNow();
+  $('sync').hidden=false;if(SYNC.server)$('sync-url').hidden=true;initPub();paintSync();syncNow().then(()=>syncPublic());
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow()});
   $('sync-off').addEventListener('click',async()=>{if(PUB.sent){PUB.on=false;await syncPublic()}try{localStorage.removeItem(TKEY);localStorage.removeItem(SRVKEY)}catch(e){}sha=null;syncMsg='';paintSync()});
   $('sync-srv').addEventListener('click',async()=>{
@@ -765,7 +769,7 @@ if(SYNC){
     lset(SRVKEY,JSON.stringify({url:u,pass:p}));syncMsg='';
     try{
       const r=await pull();
-      if(r){adopt(r);syncMsg='이 코드로 저장돼 있던 내용을 불러왔어요.'}
+      if(r){adopt(r);syncPublic();syncMsg='이 코드로 저장돼 있던 내용을 불러왔어요.'}
       else{lset(MKEY,String(Date.now()));await push();syncMsg='처음 쓰는 코드예요. 이 기기의 내용을 저장했어요. 다른 기기에서도 같은 코드를 적으면 이 내용이 보여요.';paintSync();return}
     }catch(e){try{localStorage.removeItem(SRVKEY)}catch(_){}syncMsg=(e&&e.message&&!/fetch/i.test(e.message))?e.message:'서버에 연결하지 못했어요. 주소를 확인하세요.';paintSync();setMsg(syncMsg,true);return}
     paintSync();
