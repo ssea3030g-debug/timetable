@@ -277,7 +277,8 @@ let OV={};try{OV=JSON.parse(localStorage.getItem(SKEY)||'{}')||{}}catch(e){OV={}
 const saveOV=()=>{try{localStorage.setItem(SKEY,JSON.stringify(OV))}catch(e){}touch()};
 function applyOv(i){
   const g=ORIG[i.id],o=OV[i.id];
-  if(!o){Object.assign(i,{st:g.st,q:g.q,ord:g.ord,lab:g.lab,closed:g.closed});return}
+  i.fee=o&&o.fee?String(o.fee).slice(0,40):undefined;
+  if(!o||!o.st){Object.assign(i,{st:g.st,q:g.q,ord:g.ord,lab:g.lab,closed:g.closed});return}
   i.st=o.st;i.closed=o.closed?1:0;
   i.q=o.st==='w'&&o.q?o.q:undefined;
   i.ord=o.st==='w'&&!o.q?g.ord:undefined;
@@ -292,6 +293,7 @@ const SOPT=[['c','미신청'],['closed','마감'],['w','신청중·대기'],['ok
 const sval=i=>i.st==='c'?(i.closed?'closed':'c'):i.st;
 const ctl=i=>`<div class="ctl"><select id="st-${i.id}" data-st="${i.id}" aria-label="신청 상태">${SOPT.map(([v,l])=>`<option value="${v}"${sval(i)===v?' selected':''}>${l}</option>`).join('')}</select>`+
   `${i.st==='w'?`<input id="q-${i.id}" data-q="${i.id}" type="number" inputmode="numeric" min="1" placeholder="대기 번호" value="${i.q||''}" aria-label="대기 번호">`:''}`+
+  `<button type="button" class="star" data-fee="${i.id}">${i.fee?'비용 수정':'비용'}</button>`+
   `<button type="button" class="star" data-cand="${i.id}" aria-pressed="${!!CAND[i.id]}">${CAND[i.id]?'★ 후보':'☆ 후보'}</button>${i.ucourse?`<button type="button" class="star" data-uedit="${i.id}">수정</button>`:''}</div>`;
 const stLabel=it=>it.lab?it.lab:it.st==='ok'?'신청완료':it.st==='w'?(it.q?'대기 '+it.q:it.ord?'신청중 · 순번 '+it.ord:'신청중(대기 포함)'):it.closed?'미신청 · 마감':'미신청';
 
@@ -329,7 +331,7 @@ function renderTop(cl){
       g+=`<div class="cell${clash?' clash':''}${its.length?'':' vac'}" data-day="${d}" data-band="${b}">`+its.map(i=>
         `<button type="button" class="chip s-${i.s} ${i.st==='ok'||i.custom?'':i.st}${CAND[i.id]&&!i.custom?' cand':''}" style="flex:${Math.max(1,mins(i.b)-mins(i.a))} 1 auto" data-${i.custom?'cu':'id'}="${i.id}" title="${i.custom?'눌러서 고치기·지우기':'누르면 시간표에서 뺍니다'}">`+
         `<span class="tm">${i.a}–${i.b}${i.ac?' · '+esc(i.ac):''}</span><span class="t">${CAND[i.id]&&!i.custom?'★ ':''}${esc(i.custom?i.d:tname(i))}</span><span class="d">${esc(i.custom?(i.note||''):i.d+(i.n?` (${i.n}회)`:''))}</span>`+
-        `${i.per?`<span class="st">${esc(i.per)}</span>`:''}`+
+        `${i.per?`<span class="st">${esc(i.per)}</span>`:''}${i.fee?`<span class="st">비용 ${esc(i.fee)}</span>`:''}`+
         `${i.custom?(bad.has(i.id+d)?'<span class="st x">겹침</span>':''):`<span class="st${bad.has(i.id+d)?' x':''}">${stLabel(i)}${bad.has(i.id+d)?' · 겹침':''}</span>`}</button>`).join('')+(its.length?'<span class="addrow" aria-hidden="true">+</span>':'')+`</div>`;
     });
   }
@@ -389,6 +391,7 @@ function renderListOnly(){renderControls();renderList(clashes())}
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-id]');
   if(b){on[b.dataset.id]=!on[b.dataset.id];save();render();return}
+  const fe=e.target.closest('[data-fee]');if(fe){openFee(fe.dataset.fee);return}
   const cd=e.target.closest('[data-cand]');if(cd){const k=cd.dataset.cand;if(CAND[k])delete CAND[k];else CAND[k]=true;saveCand();render();return}
   const ue=e.target.closest('[data-uedit]');if(ue){openUC({id:ue.dataset.uedit});return}
   const cu=e.target.closest('[data-cu]');if(cu){openCust({id:cu.dataset.cu});return}
@@ -453,6 +456,31 @@ function openCust(o){
     on[rec.id]=true;save();saveCustom();closeCust();render();
   };
   $('cu-title').focus();
+}
+
+/* ---- 강의별 수강비용 메모 (모든 강의에 적을 수 있음) ---- */
+function closeFee(){const m=$('fee-modal');if(m)m.remove()}
+function openFee(id){
+  closeFee();
+  const it=ITEMS.find(x=>x.id===id);if(!it)return;
+  const m=document.createElement('div');m.id='fee-modal';m.className='modal';
+  m.innerHTML=`<form class="cform" id="fee-form" novalidate><h3>수강비용 적기</h3>
+  <p class="note">${esc(it.custom?it.d:tname(it))} · ${esc(it.d)}</p>
+  <label>비용 (자유롭게)<input id="fee-in" type="text" maxlength="40" placeholder="예: 월 30만원 / 3개월 90만원" value="${esc(it.fee||'')}" autocomplete="off"></label>
+  <div class="cbtn"><button type="submit" class="pri">저장</button><button type="button" id="fee-cancel">취소</button>${it.fee?'<button type="button" class="del" id="fee-del">지우기</button>':''}</div></form>`;
+  document.body.appendChild(m);
+  const save=v=>{
+    const cur=OV[id]||{};
+    const next={...cur,st:cur.st||it.st,closed:cur.st?cur.closed:(it.closed?1:0),q:cur.q||it.q};
+    if(v)next.fee=v;else delete next.fee;
+    if(!next.fee&&!next.st)delete OV[id];else OV[id]=next;
+    saveOV();applyOv(it);closeFee();render();
+  };
+  m.addEventListener('click',e=>{if(e.target===m)closeFee()});
+  $('fee-cancel').onclick=closeFee;
+  const del=$('fee-del');if(del)del.onclick=()=>save('');
+  $('fee-form').onsubmit=ev=>{ev.preventDefault();save($('fee-in').value.trim().slice(0,40))};
+  $('fee-in').focus();
 }
 
 /* ---- 목록에 없는 학원 수업 직접 추가 ---- */
@@ -542,6 +570,7 @@ function drawTimetable(all){
     lines.push({t:tname(i),f:nf,c:SJC[i.s]||'#111a2e',h:16});
     tl.forEach(x=>lines.push({t:x,f:`400 10.5px ${FONT}`,c:'#111a2e',h:14}));
     if(i.per)lines.push({t:i.per,f:`400 9.5px ${FONT}`,c:'#5b6578',h:13});
+    if(i.fee)lines.push({t:'비용 '+i.fee,f:`400 9.5px ${FONT}`,c:'#5b6578',h:13});
     if(i.st!=='c')lines.push({t:stLabel(i),f:`600 9.5px ${FONT}`,c:'#5b6578',h:13});
     return {i,lines,h:lines.reduce((a,l)=>a+l.h,0)+pad*2-2};
   };
