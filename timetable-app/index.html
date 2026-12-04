@@ -203,6 +203,7 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
   <section>
     <div class="stats" id="stats"></div>
     <div class="stats" id="mystat"></div>
+    <div class="stats" id="feesum"></div>
     <div id="conflicts"></div>
   </section>
 
@@ -275,9 +276,11 @@ const SKEY='winter-tt-status-v1';
 const ORIG={};ITEMS.forEach(i=>ORIG[i.id]={st:i.st,q:i.q,ord:i.ord,lab:i.lab,closed:i.closed});
 let OV={};try{OV=JSON.parse(localStorage.getItem(SKEY)||'{}')||{}}catch(e){OV={}}
 const saveOV=()=>{try{localStorage.setItem(SKEY,JSON.stringify(OV))}catch(e){}touch()};
+const ckey=i=>[i.ac||'',i.t||'',i.d||'',i.k||''].join('|');
+const money=v=>typeof v==='number'?v.toLocaleString('ko-KR')+'원':esc(v);
 function applyOv(i){
   const g=ORIG[i.id],o=OV[i.id];
-  i.fee=o&&o.fee?String(o.fee).slice(0,40):undefined;
+  i.fee=o&&(typeof o.fee==='number'||(typeof o.fee==='string'&&o.fee))?(typeof o.fee==='number'?o.fee:o.fee.slice(0,40)):undefined;
   if(!o||!o.st){Object.assign(i,{st:g.st,q:g.q,ord:g.ord,lab:g.lab,closed:g.closed});return}
   i.st=o.st;i.closed=o.closed?1:0;
   i.q=o.st==='w'&&o.q?o.q:undefined;
@@ -316,6 +319,9 @@ function renderTop(cl){
   $('stats').innerHTML=`<span><b>${act.filter(i=>!i.custom).length}</b> 담은 수업</span>${act.some(i=>i.custom)?`<span><b>${act.filter(i=>i.custom).length}</b> 내 일정</span>`:''}<span><b>${ses}</b> 수업/주</span><span><b>${hrs%1?hrs.toFixed(1):hrs}</b> 시간/주</span>`+
     `<span class="${cl.length?'bad':''}"><b>${cl.length}</b> 겹침</span>`;
   const n=s=>ITEMS.filter(i=>i.st===s).length;
+  const feeByCourse=new Map();act.filter(i=>!i.custom).forEach(i=>{const k=ckey(i);if(!feeByCourse.has(k)||feeByCourse.get(k)==null)feeByCourse.set(k,i.fee)});
+  const fees=[...feeByCourse.values()].filter(f=>f!=null),feeSum=fees.filter(f=>typeof f==='number').reduce((a,b)=>a+b,0);
+  $('feesum').innerHTML=fees.length?`<span><b>${feeSum.toLocaleString('ko-KR')}</b> 원 합계</span><span>비용 적은 강의 ${fees.length}개</span>`:'';
   $('mystat').innerHTML=`<span>내 신청 전체</span><span><b>${n('ok')}</b> 신청완료</span><span><b>${n('w')}</b> 신청중·대기</span><span><b>${candList().filter(k=>ITEMS.some(i=>i.id===k&&!i.custom)).length}</b> 후보</span>`;
   $('conflicts').innerHTML=!act.length?'':cl.length
     ?`<div class="conflicts">${cl.map(c=>`<div><strong>${c.d}요일 ${BL[band(c.p)][0]}</strong> · ${esc(tname(c.p))} ${esc(c.p.d)} ↔ ${esc(tname(c.q))} ${esc(c.q.d)}</div>`).join('')}</div>`
@@ -331,7 +337,7 @@ function renderTop(cl){
       g+=`<div class="cell${clash?' clash':''}${its.length?'':' vac'}" data-day="${d}" data-band="${b}">`+its.map(i=>
         `<button type="button" class="chip s-${i.s} ${i.st==='ok'||i.custom?'':i.st}${CAND[i.id]&&!i.custom?' cand':''}" style="flex:${Math.max(1,mins(i.b)-mins(i.a))} 1 auto" data-${i.custom?'cu':'id'}="${i.id}" title="${i.custom?'눌러서 고치기·지우기':'누르면 시간표에서 뺍니다'}">`+
         `<span class="tm">${i.a}–${i.b}${i.ac?' · '+esc(i.ac):''}</span><span class="t">${CAND[i.id]&&!i.custom?'★ ':''}${esc(i.custom?i.d:tname(i))}</span><span class="d">${esc(i.custom?(i.note||''):i.d+(i.n?` (${i.n}회)`:''))}</span>`+
-        `${i.per?`<span class="st">${esc(i.per)}</span>`:''}${i.fee?`<span class="st">비용 ${esc(i.fee)}</span>`:''}`+
+        `${i.per?`<span class="st">${esc(i.per)}</span>`:''}${i.fee!=null?`<span class="st">비용 ${money(i.fee)}</span>`:''}`+
         `${i.custom?(bad.has(i.id+d)?'<span class="st x">겹침</span>':''):`<span class="st${bad.has(i.id+d)?' x':''}">${stLabel(i)}${bad.has(i.id+d)?' · 겹침':''}</span>`}</button>`).join('')+(its.length?'<span class="addrow" aria-hidden="true">+</span>':'')+`</div>`;
     });
   }
@@ -466,20 +472,24 @@ function openFee(id){
   const m=document.createElement('div');m.id='fee-modal';m.className='modal';
   m.innerHTML=`<form class="cform" id="fee-form" novalidate><h3>수강비용 적기</h3>
   <p class="note">${esc(it.custom?it.d:tname(it))} · ${esc(it.d)}</p>
-  <label>비용 (자유롭게)<input id="fee-in" type="text" maxlength="40" placeholder="예: 월 30만원 / 3개월 90만원" value="${esc(it.fee||'')}" autocomplete="off"></label>
+  <label>비용 (원, 숫자만)<input id="fee-in" type="text" inputmode="numeric" maxlength="10" placeholder="예: 900000" value="${typeof it.fee==='number'?it.fee:''}" autocomplete="off"></label>
   <div class="cbtn"><button type="submit" class="pri">저장</button><button type="button" id="fee-cancel">취소</button>${it.fee?'<button type="button" class="del" id="fee-del">지우기</button>':''}</div></form>`;
   document.body.appendChild(m);
+  // 같은 강의의 모든 요일·시간 칸에 같은 비용을 적음 (그래야 합계가 두 번 세어지지 않음)
   const save=v=>{
-    const cur=OV[id]||{};
-    const next={...cur,st:cur.st||it.st,closed:cur.st?cur.closed:(it.closed?1:0),q:cur.q||it.q};
-    if(v)next.fee=v;else delete next.fee;
-    if(!next.fee&&!next.st)delete OV[id];else OV[id]=next;
-    saveOV();applyOv(it);closeFee();render();
+    const key=ckey(it);
+    ITEMS.filter(x=>!x.custom&&ckey(x)===key).forEach(x=>{
+      const cur=OV[x.id]||{};
+      const next={...cur,st:cur.st||x.st,closed:cur.st?cur.closed:(x.closed?1:0),q:cur.q||x.q};
+      if(v===null)delete next.fee;else next.fee=v;
+      OV[x.id]=next;applyOv(x);
+    });
+    saveOV();closeFee();render();
   };
   m.addEventListener('click',e=>{if(e.target===m)closeFee()});
   $('fee-cancel').onclick=closeFee;
-  const del=$('fee-del');if(del)del.onclick=()=>save('');
-  $('fee-form').onsubmit=ev=>{ev.preventDefault();save($('fee-in').value.trim().slice(0,40))};
+  const del=$('fee-del');if(del)del.onclick=()=>save(null);
+  $('fee-form').onsubmit=ev=>{ev.preventDefault();const d=$('fee-in').value.replace(/[^0-9]/g,'').slice(0,10);save(d===''?null:parseInt(d,10))};
   $('fee-in').focus();
 }
 
@@ -570,7 +580,7 @@ function drawTimetable(all){
     lines.push({t:tname(i),f:nf,c:SJC[i.s]||'#111a2e',h:16});
     tl.forEach(x=>lines.push({t:x,f:`400 10.5px ${FONT}`,c:'#111a2e',h:14}));
     if(i.per)lines.push({t:i.per,f:`400 9.5px ${FONT}`,c:'#5b6578',h:13});
-    if(i.fee)lines.push({t:'비용 '+i.fee,f:`400 9.5px ${FONT}`,c:'#5b6578',h:13});
+    if(i.fee!=null)lines.push({t:'비용 '+(typeof i.fee==='number'?i.fee.toLocaleString('ko-KR')+'원':i.fee),f:`400 9.5px ${FONT}`,c:'#5b6578',h:13});
     if(i.st!=='c')lines.push({t:stLabel(i),f:`600 9.5px ${FONT}`,c:'#5b6578',h:13});
     return {i,lines,h:lines.reduce((a,l)=>a+l.h,0)+pad*2-2};
   };
