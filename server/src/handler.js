@@ -7,7 +7,7 @@
 //   GET /public/<id>  공개된 시간표 하나 (누구나, 읽기 전용)
 //   POST /public/sync 저장 칸 id 목록({ids:[...]})을 받아 그 칸의 시간표를 공개 목록에 올림 (배포 때 예전 저장분까지 모두 올리는 용도)
 // 시간표를 저장하거나 불러올 때(GET/PUT /state) 서버가 '모두의 시간표' 목록에도 자동으로 올려 둠(앱 버전과 상관없이 모두).
-// 올라가는 것: 이름(= 그 사람의 코드), 담은 수업, 신청 상태, 직접 추가한 학원 수업. 코드·후보·내 일정(자습 메모)은 올라가지 않음.
+// 올라가는 것: 이름(= 그 사람의 코드), 담은 수업, 신청 상태, 직접 추가한 학원 수업, 내 일정(자습·메모 등). 후보 표시는 올라가지 않음.
 // 사용자마다 자기 "코드"(예: 0310손서영)를 앱에 적으면 그 코드의 SHA-256 값이 저장 칸 이름이 됨.
 // 코드 자체는 서버에 저장하지 않고, 같은 코드를 아는 사람만 같은 칸에 읽고 쓸 수 있음.
 // 일반 설정(wrangler.toml [vars]): ALLOWED_ORIGINS
@@ -79,8 +79,7 @@ const pubIdForCode = async (env, code) => pubIdOf(env.STATE.idFromName(await slo
 async function mirror(env, pid, data, name) {
   try {
     if (!env.REGISTRY || !data || typeof data !== 'object') return;
-    const on = Object.fromEntries(Object.entries(data.on && typeof data.on === 'object' ? data.on : {}).filter(([k]) => !k.startsWith('u'))); // u로 시작하는 건 내 일정(자습 등)
-    const clean = cleanPublic({ name: '', state: { ...data, on, cu: [] } });
+    const clean = cleanPublic({ name: '', state: data });
     if (!clean) return;
     const reg = env.REGISTRY.get(env.REGISTRY.idFromName('main'));
     let display = str(name, 100).trim();
@@ -92,7 +91,7 @@ async function mirror(env, pid, data, name) {
     const t = Number.isFinite(data.t) && data.t > 0 ? data.t : Date.now();
     await reg.fetch('https://registry/put', {
       method: 'PUT',
-      body: JSON.stringify({ id: pid, meta: { id: pid, name: display, t, n: Object.keys(clean.state.on).length }, data: JSON.stringify({ name: display, t, state: clean.state }) })
+      body: JSON.stringify({ id: pid, meta: { id: pid, name: display, t, n: Object.keys(clean.state.on).filter(k => !k.startsWith('u')).length }, data: JSON.stringify({ name: display, t, state: clean.state }) })
     });
   } catch { /* 공개 목록 실패는 무시 */ }
 }

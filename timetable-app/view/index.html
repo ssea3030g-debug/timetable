@@ -248,9 +248,9 @@ function itemsFor(state){
   for(const id of Object.keys(state.on||{})){
     if(BY[id])out.push(eff(BY[id]));
     else if(ucs[id]&&SUBJ[ucs[id].s]&&ucs[id].s!=='my'){const c=ucs[id];out.push(eff({...c,ucourse:1,ac:c.ac||'',n:c.n||''}))}
-    else if(!ucs[id])missing++; // 이 화면이 아직 모르는 강좌(새 버전 배포 전)
+    else if(!ucs[id]&&!id.startsWith('u'))missing++; // u… 는 내 일정(아래에서 따로 그림) // 이 화면이 아직 모르는 강좌(새 버전 배포 전)
   }
-  for(const c of state.cu||[])out.push({id:c.id,custom:1,s:SUBJ[c.s]?c.s:'my',t:'',d:c.d,note:c.note||'',ac:'',st:'c',a:c.a,b:c.b,days:c.days});
+  for(const c of state.cu||[])if(!state.on||state.on[c.id])out.push({id:c.id,custom:1,s:SUBJ[c.s]?c.s:'my',t:'',d:c.d,note:c.note||'',ac:'',st:'c',a:c.a,b:c.b,days:c.days});
   return out;
 }
 

@@ -143,16 +143,16 @@ test('시간표를 저장하면 자동으로 공개 목록에 코드 이름으�
   assert.equal(items[0].n, 2);
   assert.equal(items[0].t, 1700000000000);
 });
-test('공개 본문에는 이름(코드) 말고 후보·내 일정이 들어가지 않고 학원 수업은 들어감', async () => {
+test('공개 본문에는 학원 수업·내 일정이 들어가고 후보 표시는 들어가지 않음', async () => {
   const env = mk();
   await handle(req('/state', { method: 'PUT', body: JSON.stringify(DATA2) }), env);
   const id = (await listOf(env))[0].id;
   const one = await (await handle(pubReq('/public/' + id), env)).json();
   assert.equal(one.state.uc[0].d, '수능 영어');
-  assert.deepEqual(one.state.cu, []);
+  assert.equal(one.state.cu[0].d, '자습 메모');
+  assert.equal(one.state.cu[0].note, '비밀');
+  assert.equal(one.state.on.u1, true);
   assert.equal('cd' in one.state, false);
-  assert.equal(JSON.stringify(one).includes('자습 메모'), false);
-  assert.equal('u1' in one.state.on, false);
   assert.equal(one.name, '0310손서영');
 });
 test('예전에 저장된 칸은 불러오기만 해도 공개 목록에 올라감', async () => {
