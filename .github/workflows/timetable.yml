@@ -24,6 +24,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # 배포마다 버전 번호(커밋)를 넣음 → 설치한 앱이 version.json 을 보고 새 버전을 알아채고, 서비스 워커·저장본도 새로 바뀜 (timetable-app/update.js)
+      - name: 버전 번호 넣기
+        run: |
+          b="${GITHUB_SHA::12}"
+          sed -i "s/__BUILD__/$b/g" timetable-app/index.html timetable-app/view/index.html timetable-app/sw.js timetable-app/view/sw.js timetable-app/version.json
+          ! grep -l "__BUILD__" timetable-app/*.html timetable-app/*.js timetable-app/view/*.html timetable-app/view/*.js timetable-app/version.json
+          cat timetable-app/version.json
       - uses: actions/upload-pages-artifact@v3
         with:
           path: timetable-app

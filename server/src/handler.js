@@ -100,11 +100,19 @@ export async function handle(req, env) {
   if (url.pathname === '/health' && req.method === 'GET') return json({ ok: true }, 200, c.headers);
   if (!c.ok) return json({ error: '허용되지 않은 주소에서 온 요청이에요.' }, 403, c.headers);
 
-  if (env.LIMITER) {
-    const key = req.headers.get('CF-Connecting-IP') || 'anon';
+  // 요청 제한: 학교 와이파이·통신사 망에서는 여러 학생이 같은 IP 를 써서, IP 하나로 모든 요청을 묶으면 서로 막힘.
+  //  - 공개 목록 읽기(GET /public…)는 읽기 전용이라 제한하지 않음
+  //  - 저장(PUT /state)은 코드(저장 칸)마다 따로 셈 → 다른 학생 때문에 저장이 막히지 않음
+  //  - 불러오기(GET /state)·지우기는 코드 맞히기를 막으려고 IP 마다 셈
+  const limited = async key => {
+    if (!env.LIMITER) return false;
     const { success } = await env.LIMITER.limit({ key });
-    if (!success) return json({ error: '요청이 너무 많아요. 잠시 뒤에 다시 해 주세요.' }, 429, c.headers);
-  }
+    return !success;
+  };
+  const tooMany = () => json({ error: '요청이 너무 많아요. 잠시 뒤에 다시 해 주세요.' }, 429, { ...c.headers, 'Retry-After': '20' });
+  const ip = req.headers.get('CF-Connecting-IP') || 'anon';
+  const isPublicRead = req.method === 'GET' && (url.pathname === '/public' || url.pathname.startsWith('/public/'));
+  if (!isPublicRead && !(url.pathname === '/state' && req.method === 'PUT') && await limited('ip:' + ip)) return tooMany();
 
   const reg = () => env.REGISTRY.get(env.REGISTRY.idFromName('main'));
   if (url.pathname === '/public' && req.method === 'GET') {
@@ -143,6 +151,7 @@ export async function handle(req, env) {
     return new Response(text, { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', ...c.headers } });
   }
   if (req.method === 'PUT') {
+    if (await limited('put:' + (await slotName(code)))) return tooMany();
     const body = await req.text();
     if (body.length > MAX_BYTES) return json({ error: '내용이 너무 커요.' }, 413, c.headers);
     let data;

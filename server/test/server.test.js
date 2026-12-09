@@ -98,6 +98,18 @@ test('요청 제한에 걸리면 429', async () => {
   const r = await handle(req('/state'), mk({ LIMITER: { limit: async () => ({ success: false }) } }));
   assert.equal(r.status, 429);
 });
+test('요청 제한: 공개 목록 읽기는 제한 없음, 저장은 코드마다, 불러오기는 IP 마다 셈', async () => {
+  const keys = [];
+  const env = mk({ LIMITER: { limit: async ({ key }) => { keys.push(key); return { success: !key.startsWith('ip:') }; } } });
+  assert.equal((await handle(new Request('https://x.workers.dev/public', { headers: { Origin: ORIGIN } }), env)).status, 200);
+  assert.deepEqual(keys, []);
+  const put = await handle(req('/state', { method: 'PUT', body: '{"v":1}' }), env);
+  assert.equal(put.status, 200);
+  assert.equal(keys.length, 1);
+  assert.match(keys[0], /^put:[0-9a-f]{64}$/);
+  assert.equal((await handle(req('/state'), env)).status, 429);
+  assert.match(keys[1], /^ip:/);
+});
 
 const DATA2 = { v: 1, t: 1700000000000, on: { a1: true, x1: true, u1: true }, ov: { a1: { st: 'ok', closed: false } },
   uc: [{ id: 'x1', s: 'eng', t: '김쌤', d: '수능 영어', ac: '우리학원', k: '정규반', n: '10', sd: '2027-01-02', a: '14:00', b: '17:00', days: ['토'] }],

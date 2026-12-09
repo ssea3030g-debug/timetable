@@ -25,12 +25,12 @@ new_sqlite_classes = ["StateStore"]
 tag = "v2"
 new_sqlite_classes = ["Registry"]
 
-# 코드 무차별 대입 막기: 같은 주소에서 1분에 30번까지
+# 1분에 60번까지: 불러오기는 같은 IP 마다, 저장은 같은 코드마다 셈 (src/handler.js). 공개 목록 읽기는 제한 없음
 [[ratelimits]]
 name = "LIMITER"
 namespace_id = "2001"
   [ratelimits.simple]
-  limit = 30
+  limit = 60
   period = 60
 
 # 이 서버에는 따로 넣을 비밀값이 없어요. 각 사용자가 앱에 적는 코드가 곧 자기 저장 칸의 열쇠예요.
