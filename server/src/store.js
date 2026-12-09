@@ -13,6 +13,10 @@ export class StateStore extends DurableObject {
       await this.ctx.storage.put('state', await req.text());
       return new Response('{"ok":true}', { headers: { 'Content-Type': 'application/json' } });
     }
+    if (req.method === 'DELETE') {
+      await this.ctx.storage.deleteAll();
+      return new Response('{"ok":true}', { headers: { 'Content-Type': 'application/json' } });
+    }
     return new Response('', { status: 405 });
   }
 }

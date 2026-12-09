@@ -184,11 +184,12 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
   <section id="sync" class="syncbox" hidden>
     <h2>기기 간 동기화</h2>
     <p class="note" id="sync-msg"></p>
+    <p class="note" id="sync-code" hidden>연결된 코드: <b id="sync-code-v"></b></p>
     <div class="frow">
       <input id="sync-url" type="url" placeholder="서버 주소 (https://….workers.dev)" autocomplete="off" aria-label="서버 주소">
       <input id="sync-pass" type="text" placeholder="내 코드 (예: 0310손서영)" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="내 코드">
     </div>
-    <div class="shbar"><button type="button" class="tab" id="sync-srv">저장 시작</button><button type="button" class="reset" id="sync-off" hidden>이 기기 연결 해제</button></div>
+    <div class="shbar"><button type="button" class="tab" id="sync-srv">저장 시작</button><button type="button" class="reset" id="sync-off" hidden>이 기기 연결 해제</button><button type="button" class="reset" id="sync-del" hidden>서버에서 삭제</button></div>
     <p class="note" id="pub-notice">저장하면 내 시간표(담은 수업·신청 상태)가 별도 사이트 '모두의 시간표'에 <b>내 코드를 이름으로</b> 보여요. 코드를 아는 사람은 내 시간표를 고칠 수 있어요. 후보 표시, 내 일정(자습·메모)은 보이지 않아요.</p>
     <details>
       <summary>내 코드는 뭐예요?</summary>
@@ -670,6 +671,7 @@ function paintSync(){
   const nn=$('pub-notice');if(nn)nn.hidden=!!srv();
   const sv=srv(),on_=connected();
   $('sync-off').hidden=!on_;$('sync-pass').value='';
+  $('sync-code').hidden=!sv;$('sync-code-v').textContent=sv?sv.pass:'';$('sync-del').hidden=!sv;
   $('sync-url').value=sv?sv.url:((SYNC&&SYNC.server)||'');
   setMsg(syncMsg||(sv?'내 코드로 서버에 저장 중 · 담은 수업, 신청 상태, 내 일정을 바꾸면 자동으로 저장돼요.':on_?'GitHub에 연결됨 · 바꾸면 자동으로 저장돼요.':'연결하지 않았어요. 내 코드를 적으면 이 기기의 내용이 서버에 저장되고, 같은 코드를 적은 다른 기기에서도 볼 수 있어요.'));
 }
@@ -757,6 +759,19 @@ if(SYNC){
   document.addEventListener('visibilitychange',resync);
   window.addEventListener('online',()=>{lastSync=0;resync()});
   $('sync-off').addEventListener('click',()=>{try{localStorage.removeItem(TKEY);localStorage.removeItem(SRVKEY)}catch(e){}sha=null;syncMsg='';paintSync()});
+  // 서버에서 삭제: 이 코드로 저장된 시간표를 서버와 '모두의 시간표'에서 지우고 이 기기 연결도 끊음 (이 기기 안의 내용은 그대로)
+  $('sync-del').addEventListener('click',async()=>{
+    const sv=srv();if(!sv)return;
+    if(!confirm(`코드 "${sv.pass}"로 서버에 저장된 시간표를 지울까요?\n\n- 서버와 '모두의 시간표'에서 지워져요(되돌릴 수 없어요).\n- 같은 코드를 쓰는 다른 기기에서도 서버 내용이 사라져요.\n- 이 기기 안의 시간표는 그대로 남고, 이 기기의 서버 연결은 끊겨요.`))return;
+    clearTimeout(timer);
+    try{
+      const res=await fetch(sv.url+'/state',{method:'DELETE',headers:{'X-App-Key':encodeURIComponent(sv.pass.normalize('NFC').trim())}});
+      if(res.status===429)throw new Error('요청이 많아 잠시 막혔어요. 조금 뒤 다시 눌러 주세요.');
+      if(!res.ok)throw new Error('삭제 실패 '+res.status);
+      try{localStorage.removeItem(SRVKEY)}catch(e){}
+      syncMsg='서버에서 삭제했어요. 이 기기 안의 시간표는 그대로 있어요. 다시 저장하려면 코드를 적고 저장 시작을 누르세요.';paintSync();
+    }catch(e){setMsg((e&&e.message&&!/fetch/i.test(e.message))?e.message:'삭제하지 못했어요. 인터넷을 확인하세요.',true)}
+  });
   $('sync-srv').addEventListener('click',async()=>{
     let u=$('sync-url').value.trim().replace(/\/+$/,''),p=$('sync-pass').value.normalize('NFC').trim();
     if(!u){setMsg('서버 주소를 넣어 주세요.',true);return}

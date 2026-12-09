@@ -11,6 +11,7 @@ function fakeState() {
     get: id => ({
       fetch: async (_u, init) => {
         if (init.method === 'PUT') { slots[id] = init.body; return new Response('{"ok":true}'); }
+        if (init.method === 'DELETE') { delete slots[id]; return new Response('{"ok":true}'); }
         return slots[id] ? new Response(slots[id]) : new Response('{}', { status: 404 });
       }
     })
@@ -110,6 +111,18 @@ test('요청 제한: 공개 목록 읽기는 제한 없음, 저장은 코드마�
   assert.match(keys[0], /^put:[0-9a-f]{64}$/);
   assert.equal((await handle(req('/state'), env)).status, 429);
   assert.match(keys[1], /^ip:/);
+});
+
+test('DELETE /state: 내 코드의 시간표를 서버와 공개 목록에서 지우고, 다른 코드는 그대로', async () => {
+  const env = mk();
+  await handle(req('/state', { method: 'PUT', body: JSON.stringify({ v: 1, t: 1, on: { a1: true } }) }), env);
+  await handle(req('/state', { method: 'PUT', code: '다른사람코드', body: JSON.stringify({ v: 1, t: 2, on: {} }) }), env);
+  assert.equal((await (await handle(new Request('https://x.workers.dev/public', { headers: { Origin: ORIGIN } }), env)).json()).items.length, 2);
+  assert.equal((await handle(req('/state', { method: 'DELETE' }), env)).status, 200);
+  assert.equal((await handle(req('/state'), env)).status, 404);
+  assert.equal((await handle(req('/state', { code: '다른사람코드' }), env)).status, 200);
+  const items = (await (await handle(new Request('https://x.workers.dev/public', { headers: { Origin: ORIGIN } }), env)).json()).items;
+  assert.deepEqual(items.map(i => i.name), ['다른사람코드']);
 });
 
 const DATA2 = { v: 1, t: 1700000000000, on: { a1: true, x1: true, u1: true }, ov: { a1: { st: 'ok', closed: false } },

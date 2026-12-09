@@ -2,6 +2,7 @@
 //   GET /health   연결 확인
 //   GET /state    내 코드로 저장된 시간표 데이터 (없으면 404)
 //   PUT /state    내 코드로 시간표 데이터 저장
+//   DELETE /state 내 코드로 저장된 시간표를 서버에서 지움 (모두의 시간표 목록에서도 내려감)
 //   GET /public       '모두의 시간표'에 공개된 사람 목록 (누구나, 읽기 전용)
 //   GET /public/<id>  공개된 시간표 하나 (누구나, 읽기 전용)
 //   POST /public/sync 저장 칸 id 목록({ids:[...]})을 받아 그 칸의 시간표를 공개 목록에 올림 (배포 때 예전 저장분까지 모두 올리는 용도)
@@ -186,6 +187,11 @@ export async function handle(req, env) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) return json({ error: '올바른 시간표 데이터가 아니에요.' }, 400, c.headers);
     await stub.fetch('https://store/state', { method: 'PUT', body: JSON.stringify(data) });
     await mirror(env, await pubIdForCode(env, code), data, code);
+    return json({ ok: true }, 200, c.headers);
+  }
+  if (req.method === 'DELETE') {
+    await stub.fetch('https://store/state', { method: 'DELETE' });
+    await reg().fetch('https://registry/del?id=' + (await pubIdForCode(env, code)), { method: 'DELETE' });
     return json({ ok: true }, 200, c.headers);
   }
   return json({ error: '지원하지 않는 방식이에요.' }, 405, c.headers);
