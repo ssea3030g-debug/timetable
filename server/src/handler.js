@@ -6,7 +6,7 @@
 //   GET /public/<id>  공개된 시간표 하나 (누구나, 읽기 전용)
 //   POST /public/sync 저장 칸 id 목록({ids:[...]})을 받아 그 칸의 시간표를 공개 목록에 올림 (배포 때 예전 저장분까지 모두 올리는 용도)
 // 시간표를 저장하거나 불러올 때(GET/PUT /state) 서버가 '모두의 시간표' 목록에도 자동으로 올려 둠(앱 버전과 상관없이 모두).
-// 올라가는 것: '익명 xxxx' 이름, 담은 수업, 신청 상태, 직접 추가한 학원 수업. 코드·후보·내 일정(자습 메모)은 올라가지 않음.
+// 올라가는 것: 이름(= 그 사람의 코드), 담은 수업, 신청 상태, 직접 추가한 학원 수업. 코드·후보·내 일정(자습 메모)은 올라가지 않음.
 // 사용자마다 자기 "코드"(예: 0310손서영)를 앱에 적으면 그 코드의 SHA-256 값이 저장 칸 이름이 됨.
 // 코드 자체는 서버에 저장하지 않고, 같은 코드를 아는 사람만 같은 칸에 읽고 쓸 수 있음.
 // 일반 설정(wrangler.toml [vars]): ALLOWED_ORIGINS
@@ -74,15 +74,22 @@ const pubIdOf = async doId => (await sha256hex('pub:' + doId)).slice(0, 16);
 const pubIdForCode = async (env, code) => pubIdOf(env.STATE.idFromName(await slotName(code)).toString());
 
 // 저장된 시간표를 공개 목록(Registry)에 올림. 실패해도 저장·불러오기에는 영향 없음.
-async function mirror(env, pid, data) {
+// name: 목록에 보일 이름 = 그 사람의 코드. 코드를 모를 때(POST /public/sync)는 이미 올라간 이름을 그대로 두고, 처음이면 '익명 xxxx'.
+async function mirror(env, pid, data, name) {
   try {
     if (!env.REGISTRY || !data || typeof data !== 'object') return;
     const on = Object.fromEntries(Object.entries(data.on && typeof data.on === 'object' ? data.on : {}).filter(([k]) => !k.startsWith('u'))); // u로 시작하는 건 내 일정(자습 등)
     const clean = cleanPublic({ name: '', state: { ...data, on, cu: [] } });
     if (!clean) return;
-    const display = '익명 ' + pid.slice(0, 4);
+    const reg = env.REGISTRY.get(env.REGISTRY.idFromName('main'));
+    let display = str(name, 100).trim();
+    if (!display) {
+      const old = await reg.fetch('https://registry/get?id=' + pid, { method: 'GET' });
+      try { display = old.status === 200 ? String(JSON.parse(await old.text()).name || '') : ''; } catch { display = ''; }
+      display = display || '익명 ' + pid.slice(0, 4);
+    }
     const t = Number.isFinite(data.t) && data.t > 0 ? data.t : Date.now();
-    await env.REGISTRY.get(env.REGISTRY.idFromName('main')).fetch('https://registry/put', {
+    await reg.fetch('https://registry/put', {
       method: 'PUT',
       body: JSON.stringify({ id: pid, meta: { id: pid, name: display, t, n: Object.keys(clean.state.on).length }, data: JSON.stringify({ name: display, t, state: clean.state }) })
     });
@@ -167,7 +174,7 @@ export async function handle(req, env) {
     const r = await stub.fetch('https://store/state', { method: 'GET' });
     if (r.status === 404) return json({ error: '저장된 내용이 아직 없어요.' }, 404, c.headers);
     const text = await r.text();
-    try { await mirror(env, await pubIdForCode(env, code), JSON.parse(text)); } catch { /* 무시 */ }
+    try { await mirror(env, await pubIdForCode(env, code), JSON.parse(text), code); } catch { /* 무시 */ }
     return new Response(text, { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', ...c.headers } });
   }
   if (req.method === 'PUT') {
@@ -178,7 +185,7 @@ export async function handle(req, env) {
     try { data = JSON.parse(body); } catch { return json({ error: 'JSON 형식이 아니에요.' }, 400, c.headers); }
     if (!data || typeof data !== 'object' || Array.isArray(data)) return json({ error: '올바른 시간표 데이터가 아니에요.' }, 400, c.headers);
     await stub.fetch('https://store/state', { method: 'PUT', body: JSON.stringify(data) });
-    await mirror(env, await pubIdForCode(env, code), data);
+    await mirror(env, await pubIdForCode(env, code), data, code);
     return json({ ok: true }, 200, c.headers);
   }
   return json({ error: '지원하지 않는 방식이에요.' }, 405, c.headers);

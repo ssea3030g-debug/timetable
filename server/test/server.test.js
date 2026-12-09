@@ -121,17 +121,16 @@ const listOf = async env => (await (await handle(pubReq('/public'), env)).json()
 test('공개 목록은 코드 없이 열리고 처음에는 비어 있음', async () => {
   assert.deepEqual(await listOf(mk()), []);
 });
-test('시간표를 저장하면 자동으로 공개 목록에 익명으로 올라감', async () => {
+test('시간표를 저장하면 자동으로 공개 목록에 코드 이름으로 올라감', async () => {
   const env = mk();
   await handle(req('/state', { method: 'PUT', body: JSON.stringify(DATA2) }), env);
   const items = await listOf(env);
   assert.equal(items.length, 1);
-  assert.match(items[0].name, /^익명 [0-9a-f]{4}$/);
+  assert.equal(items[0].name, '0310손서영');
   assert.equal(items[0].n, 2);
   assert.equal(items[0].t, 1700000000000);
-  assert.equal(JSON.stringify(items).includes('0310'), false);
 });
-test('공개 본문에는 코드·후보·내 일정이 들어가지 않고 학원 수업은 들어감', async () => {
+test('공개 본문에는 이름(코드) 말고 후보·내 일정이 들어가지 않고 학원 수업은 들어감', async () => {
   const env = mk();
   await handle(req('/state', { method: 'PUT', body: JSON.stringify(DATA2) }), env);
   const id = (await listOf(env))[0].id;
@@ -141,7 +140,7 @@ test('공개 본문에는 코드·후보·내 일정이 들어가지 않고 학�
   assert.equal('cd' in one.state, false);
   assert.equal(JSON.stringify(one).includes('자습 메모'), false);
   assert.equal('u1' in one.state.on, false);
-  assert.equal(JSON.stringify(one).includes('0310'), false);
+  assert.equal(one.name, '0310손서영');
 });
 test('예전에 저장된 칸은 불러오기만 해도 공개 목록에 올라감', async () => {
   const env = mk();
@@ -219,7 +218,11 @@ test('POST /public/sync: 저장 칸 id 로 이미 저장된 시간표를 공개 
   const list = await listOf(env);
   assert.equal(list.length, 1);
   assert.equal(list[0].n, 2);
-  await handle(req('/state'), env); // 같은 코드로 앱에서 불러와도 같은 항목(중복 없음)
+  assert.match(list[0].name, /^익명 [0-9a-f]{4}$/); // 코드를 모르면 익명
+  await handle(req('/state'), env); // 같은 코드로 앱에서 불러오면 같은 항목(중복 없음)이 코드 이름으로 바뀜
   assert.equal((await listOf(env)).length, 1);
+  assert.equal((await listOf(env))[0].name, '0310손서영');
+  await sync([id]); // 다시 sync 해도 코드 이름은 그대로
+  assert.equal((await listOf(env))[0].name, '0310손서영');
   assert.equal((await sync('x')).status, 400);
 });
