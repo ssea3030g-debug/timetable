@@ -4,15 +4,14 @@
 //   PUT /state    내 코드로 시간표 데이터 저장
 //   GET /public       '모두의 시간표'에 공개된 사람 목록 (누구나, 읽기 전용)
 //   GET /public/<id>  공개된 시간표 하나 (누구나, 읽기 전용)
-// 시간표를 저장하거나 불러올 때(GET/PUT /state) 서버가 '모두의 시간표' 목록에도 자동으로 올려 둠(공개 안내를 보여 주는 앱 버전의 요청만).
+//   POST /public/sync 저장 칸 id 목록({ids:[...]})을 받아 그 칸의 시간표를 공개 목록에 올림 (배포 때 예전 저장분까지 모두 올리는 용도)
+// 시간표를 저장하거나 불러올 때(GET/PUT /state) 서버가 '모두의 시간표' 목록에도 자동으로 올려 둠(앱 버전과 상관없이 모두).
 // 올라가는 것: '익명 xxxx' 이름, 담은 수업, 신청 상태, 직접 추가한 학원 수업. 코드·후보·내 일정(자습 메모)은 올라가지 않음.
 // 사용자마다 자기 "코드"(예: 0310손서영)를 앱에 적으면 그 코드의 SHA-256 값이 저장 칸 이름이 됨.
 // 코드 자체는 서버에 저장하지 않고, 같은 코드를 아는 사람만 같은 칸에 읽고 쓸 수 있음.
 // 일반 설정(wrangler.toml [vars]): ALLOWED_ORIGINS
 export const MAX_BYTES = 300000;
 export const MIN_CODE = 4, MAX_CODE = 100;
-// 앱이 '저장하면 모두의 시간표에 보여요'라는 안내를 보여 주는 버전일 때만 X-Notice 헤더를 보냄. 이 헤더가 없는 예전 앱의 시간표는 공개 목록에 올리지 않음.
-export const NOTICE_VERSION = '2';
 
 function cors(req, env) {
   const origin = req.headers.get('Origin') || '';
@@ -22,7 +21,7 @@ function cors(req, env) {
     ok,
     headers: {
       'Access-Control-Allow-Origin': allowed.length ? (allowed.includes(origin) ? origin : allowed[0]) : '*',
-      'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, X-App-Key, X-Notice',
       'Access-Control-Max-Age': '86400',
       Vary: 'Origin'
@@ -69,14 +68,18 @@ async function sha256hex(text) {
   return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+// 공개 목록에서 쓰는 id: 저장 칸(Durable Object)의 id 로 만듦.
+// 코드를 몰라도 Cloudflare 에 저장된 칸 목록만으로 예전에 저장된 시간표까지 올릴 수 있게 (POST /public/sync)
+const pubIdOf = async doId => (await sha256hex('pub:' + doId)).slice(0, 16);
+const pubIdForCode = async (env, code) => pubIdOf(env.STATE.idFromName(await slotName(code)).toString());
+
 // 저장된 시간표를 공개 목록(Registry)에 올림. 실패해도 저장·불러오기에는 영향 없음.
-async function mirror(env, code, data) {
+async function mirror(env, pid, data) {
   try {
     if (!env.REGISTRY || !data || typeof data !== 'object') return;
     const on = Object.fromEntries(Object.entries(data.on && typeof data.on === 'object' ? data.on : {}).filter(([k]) => !k.startsWith('u'))); // u로 시작하는 건 내 일정(자습 등)
     const clean = cleanPublic({ name: '', state: { ...data, on, cu: [] } });
     if (!clean) return;
-    const pid = (await sha256hex('pub:' + code)).slice(0, 16);
     const display = '익명 ' + pid.slice(0, 4);
     const t = Number.isFinite(data.t) && data.t > 0 ? data.t : Date.now();
     await env.REGISTRY.get(env.REGISTRY.idFromName('main')).fetch('https://registry/put', {
@@ -128,6 +131,24 @@ export async function handle(req, env) {
     return json({ id, ...d }, 200, { ...c.headers, 'Cache-Control': 'no-store' });
   }
 
+  if (url.pathname === '/public/sync' && req.method === 'POST') {
+    // 이미 저장된 시간표를 모두 공개 목록에 올림. 하는 일은 '저장된 것을 공개'뿐이라 코드 없이 받음.
+    let ids;
+    try { ids = (await req.json()).ids; } catch { ids = null; }
+    if (!Array.isArray(ids)) return json({ error: 'ids 목록이 필요해요.' }, 400, c.headers);
+    let added = 0;
+    for (const id of ids.slice(0, 50)) {
+      if (typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id)) continue;
+      try {
+        const r = await env.STATE.get(env.STATE.idFromString(id)).fetch('https://store/state', { method: 'GET' });
+        if (r.status !== 200) continue;
+        await mirror(env, await pubIdOf(id), JSON.parse(await r.text()));
+        added++;
+      } catch { /* 없는 칸·깨진 데이터는 건너뜀 */ }
+    }
+    return json({ ok: true, added }, 200, c.headers);
+  }
+
   let code = req.headers.get('X-App-Key') || '';
   try { code = decodeURIComponent(code); } catch { /* 그대로 사용 */ } // 앱이 한글 코드를 인코딩해서 보냄
   code = code.normalize('NFC').trim();
@@ -135,19 +156,18 @@ export async function handle(req, env) {
   if (code.length > MAX_CODE) return json({ error: '코드가 너무 길어요.' }, 401, c.headers);
 
   if (url.pathname === '/public' && req.method === 'DELETE') { // 관리용: 내 코드로 공개 목록에서 내 항목 지우기 (다시 저장하면 다시 올라감)
-    const pid = (await sha256hex('pub:' + code)).slice(0, 16);
+    const pid = await pubIdForCode(env, code);
     await reg().fetch('https://registry/del?id=' + pid, { method: 'DELETE' });
     return json({ ok: true }, 200, c.headers);
   }
   if (url.pathname !== '/state') return json({ error: '없는 주소예요.' }, 404, c.headers);
-  const notice = req.headers.get('X-Notice') === NOTICE_VERSION;
   const stub = env.STATE.get(env.STATE.idFromName(await slotName(code)));
 
   if (req.method === 'GET') {
     const r = await stub.fetch('https://store/state', { method: 'GET' });
     if (r.status === 404) return json({ error: '저장된 내용이 아직 없어요.' }, 404, c.headers);
     const text = await r.text();
-    if (notice) { try { await mirror(env, code, JSON.parse(text)); } catch { /* 무시 */ } }
+    try { await mirror(env, await pubIdForCode(env, code), JSON.parse(text)); } catch { /* 무시 */ }
     return new Response(text, { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', ...c.headers } });
   }
   if (req.method === 'PUT') {
@@ -158,7 +178,7 @@ export async function handle(req, env) {
     try { data = JSON.parse(body); } catch { return json({ error: 'JSON 형식이 아니에요.' }, 400, c.headers); }
     if (!data || typeof data !== 'object' || Array.isArray(data)) return json({ error: '올바른 시간표 데이터가 아니에요.' }, 400, c.headers);
     await stub.fetch('https://store/state', { method: 'PUT', body: JSON.stringify(data) });
-    if (notice) await mirror(env, code, data);
+    await mirror(env, await pubIdForCode(env, code), data);
     return json({ ok: true }, 200, c.headers);
   }
   return json({ error: '지원하지 않는 방식이에요.' }, 405, c.headers);

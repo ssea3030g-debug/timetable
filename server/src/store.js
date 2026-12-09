@@ -19,18 +19,18 @@ export class StateStore extends DurableObject {
 
 // '모두의 시간표'에 공개하기로 한 사람들의 시간표를 모아 두는 Durable Object. 서버 하나에 한 개만 씀.
 // m:<id> 는 목록용 짧은 정보, p:<id> 는 시간표 본문. 공개를 끄면 둘 다 지워짐.
-export const MAX_ENTRIES = 300;
+export const MAX_ENTRIES = 2000;
 
 export class Registry extends DurableObject {
   async fetch(req) {
     const url = new URL(req.url);
     const st = this.ctx.storage;
-    // 공개 안내를 보여 주지 않던 예전 앱으로 올라간 항목은 한 번만 모두 비움 (안내를 보여 주는 버전이 다시 올림)
-    if ((await st.get('gen')) !== 2) {
+    // 공개 id 만드는 방식이 바뀌어(코드 → 저장 칸 id) 예전 항목을 한 번만 비움. 배포 직후 POST /public/sync 로 저장된 시간표가 모두 다시 올라감
+    if ((await st.get('gen')) !== 3) {
       const all = await st.list({ prefix: 'm:' });
       const keys = [...all.keys()].flatMap(k => [k, 'p:' + k.slice(2)]);
       for (let i = 0; i < keys.length; i += 100) await st.delete(keys.slice(i, i + 100));
-      await st.put('gen', 2);
+      await st.put('gen', 3);
     }
     const jsonRes = (body, status) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status: status || 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
     if (url.pathname === '/list' && req.method === 'GET') {

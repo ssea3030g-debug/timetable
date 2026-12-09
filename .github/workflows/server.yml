@@ -59,6 +59,35 @@ jobs:
           url=$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | head -1)
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
+      # 서버에 저장된 시간표를 모두 '모두의 시간표' 목록에 올림 (예전 앱으로 저장해서 목록에 없던 것까지)
+      - name: 저장된 시간표 모두 공개 목록에 올리기
+        if: steps.ready.outputs.go == 'yes'
+        continue-on-error: true
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          sleep 10
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/durable_objects/namespaces"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          ns=$(curl -s -H "$auth" "$api" | jq -r '.result[] | select(.class=="StateStore" and .script=="timetable-server") | .id')
+          [ -n "$ns" ] || { echo "저장 칸 목록을 찾지 못했어요"; exit 1; }
+          : > ids.txt; cursor=""
+          while :; do
+            page=$(curl -s -H "$auth" "$api/$ns/objects?limit=1000${cursor:+&cursor=$cursor}")
+            echo "$page" | jq -r '.result[] | select(.hasStoredData) | .id' >> ids.txt
+            cursor=$(echo "$page" | jq -r '.result_info.cursor // empty')
+            [ "$(echo "$page" | jq '.result | length')" -ge 1000 ] && [ -n "$cursor" ] || break
+          done
+          echo "저장된 시간표 $(wc -l < ids.txt)개"
+          total=0
+          split -l 50 ids.txt part_
+          for f in part_*; do
+            n=$(jq -R . "$f" | jq -sc '{ids: .}' | curl -s -X POST -H "Origin: https://ssea3030g-debug.github.io" -H "Content-Type: application/json" --data-binary @- "$URL/public/sync" | jq '.added // 0')
+            total=$((total + n))
+          done
+          echo "공개 목록에 올린 시간표 $total개"
+          echo "- 공개 목록에 올린 시간표: $total개" >> "$GITHUB_STEP_SUMMARY"
+
       - name: 연결 확인
         if: steps.ready.outputs.go == 'yes'
         env:

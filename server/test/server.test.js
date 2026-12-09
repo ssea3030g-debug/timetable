@@ -7,6 +7,7 @@ function fakeState() {
   const slots = {};
   return {
     idFromName: name => name,
+    idFromString: id => id,
     get: id => ({
       fetch: async (_u, init) => {
         if (init.method === 'PUT') { slots[id] = init.body; return new Response('{"ok":true}'); }
@@ -200,12 +201,25 @@ test('공개 내용은 허용한 필드만 남고 HTML 글자는 제거됨', asy
   assert.equal(cleanPublic({ name: 'a', state: [] }), null);
 });
 
-test('공개 안내를 보여 주지 않는 예전 앱(X-Notice 없음)의 시간표는 공개 목록에 올리지 않음', async () => {
+test('예전 앱(X-Notice 없음)으로 저장한 시간표도 공개 목록에 올라감', async () => {
   const env = mk();
   await handle(req('/state', { method: 'PUT', body: JSON.stringify(DATA2), notice: false }), env);
-  assert.deepEqual(await listOf(env), []);
-  assert.equal((await handle(req('/state', { notice: false }), env)).status, 200); // 불러오기도 마찬가지
-  assert.deepEqual(await listOf(env), []);
-  await handle(req('/state'), env); // 안내를 보여 주는 새 앱으로 불러오면 올라감
   assert.equal((await listOf(env)).length, 1);
+});
+test('POST /public/sync: 저장 칸 id 로 이미 저장된 시간표를 공개 목록에 올림 (같은 사람은 한 번만)', async () => {
+  const states = fakeState(), env = mk({ STATE: states });
+  const slot = (await crypto.subtle.digest('SHA-256', new TextEncoder().encode('timetable:0310손서영')));
+  const id = [...new Uint8Array(slot)].map(b => b.toString(16).padStart(2, '0')).join('');
+  await states.get(id).fetch('https://store/state', { method: 'PUT', body: JSON.stringify(DATA2) }); // 서버에만 있고 목록에는 없는 시간표
+  assert.deepEqual(await listOf(env), []);
+  const sync = ids => handle(new Request('https://x.workers.dev/public/sync', { method: 'POST', headers: { Origin: ORIGIN }, body: JSON.stringify({ ids }) }), env);
+  const r = await sync([id, 'f'.repeat(64), 'bad', 5]);
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).added, 1);
+  const list = await listOf(env);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].n, 2);
+  await handle(req('/state'), env); // 같은 코드로 앱에서 불러와도 같은 항목(중복 없음)
+  assert.equal((await listOf(env)).length, 1);
+  assert.equal((await sync('x')).status, 400);
 });
