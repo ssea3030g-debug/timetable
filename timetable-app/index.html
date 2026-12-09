@@ -218,6 +218,11 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
   </section>
 
   <section>
+    <h2>월별 시간표</h2>
+    <div id="month"></div>
+  </section>
+
+  <section>
     <h2>수업 고르기</h2>
     <div class="shbar"><button type="button" class="tab" id="uc-add">＋ 목록에 없는 학원 수업 추가</button></div>
     <div class="tabs" id="tabs"></div>
@@ -243,6 +248,7 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 </div>
 
 <script src="courses.js?v=__BUILD__"></script>
+<script src="month.js?v=__BUILD__"></script>
 <script>
 const DAYS=['월','화','수','목','금','토','일'];
 const SUBJ={kor:'국어',math:'수학',eng:'영어',sci:'통합과학',soc:'통합사회',his:'한국사',sci2:'과탐 선택',soc2:'사탐 선택',ess:'논술',my:'내 일정'};
@@ -391,7 +397,8 @@ function renderList(cl,bad){
       `${vs[i.id]?`<span class="vs">겹침 ↔ ${esc(vs[i.id].join(', '))}</span>`:''}</div>${ctl(i)}</div>`+
       `<button type="button" data-id="${i.id}" aria-pressed="${on[i.id]}">${on[i.id]?'✓ 담음':'+ 추가'}</button></div>`).join('')}).join('');
 }
-function render(){const cl=clashes();const bad=renderTop(cl);renderControls();renderList(cl,bad)}
+const MCAL=MonthCal($('month'),{label:i=>i.custom?i.d:i.t?tname(i):(i.ac||i.d),sub:i=>i.custom?(i.note||''):i.d,cls:i=>CAND[i.id]&&!i.custom?'cand':''});
+function render(){const cl=clashes();const bad=renderTop(cl);renderControls();renderList(cl,bad);MCAL.draw(ITEMS.filter(i=>on[i.id]))}
 function renderListOnly(){renderControls();renderList(clashes())}
 
 document.addEventListener('click',e=>{

@@ -1,7 +1,7 @@
 // 시간표 앱 서비스 워커: 오프라인에서도 열리도록 기본 파일을 저장해 둠 (글꼴은 인터넷이 있을 때만 불러옴)
 // 배포할 때 __BUILD__ 가 커밋 번호로 바뀌어서, 배포마다 서비스 워커와 저장본이 새것으로 바뀜.
 const CACHE = 'timetable-__BUILD__';
-const FILES = ['./', './index.html', './courses.js', './update.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable-192.png', './icon-maskable-512.png', './apple-touch-icon.png'];
+const FILES = ['./', './index.html', './courses.js', './month.js', './update.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable-192.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
   // 브라우저 HTTP 캐시를 건너뛰고 서버에서 새로 받아 저장
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));

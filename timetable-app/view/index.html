@@ -218,12 +218,15 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
     <div class="legend" id="legend"></div>
     <div class="scroll"><div class="grid" id="grid"></div></div>
     <p class="hint">표는 옆으로 밀어서 볼 수 있어요. 보기 전용이라 누르거나 고칠 수 없어요.</p>
+    <h2>월별 시간표</h2>
+    <div id="month"></div>
     <h2>담은 수업</h2>
     <div class="vlist" id="plist"></div>
   </section>
 </div>
 
 <script src="../courses.js?v=__BUILD__"></script>
+<script src="../month.js?v=__BUILD__"></script>
 <script>
 const API='https://timetable-server.ssea3030g.workers.dev';
 const DAYS=['월','화','수','목','금','토','일'];
@@ -238,6 +241,7 @@ const stLabel=it=>it.st==='ok'?'신청완료':it.st==='w'?(it.q?'대기 '+it.q:'
 const BL=[['오전','~13시 전'],['오후','13–18시'],['저녁','18시~']];
 const ago=t=>{const m=Math.max(0,Math.round((Date.now()-t)/60000));return m<1?'방금':m<60?m+'분 전':m<1440?Math.round(m/60)+'시간 전':Math.round(m/1440)+'일 전'};
 let PEOPLE=[];
+const MCAL=MonthCal($('month'),{label:i=>i.custom?i.d:i.t?tname(i):(i.ac||i.d),sub:i=>i.custom?(i.note||''):i.d});
 
 /* 공개된 상태(on, ov, uc, cu) → 화면에 그릴 수업 목록 */
 let missing=0;
@@ -270,6 +274,7 @@ function renderPerson(p){
     });
   }
   $('grid').innerHTML=g;
+  MCAL.draw(items);
   const sorted=real.slice().sort((m,n)=>Math.min(...m.days.map(d=>DAYS.indexOf(d)))-Math.min(...n.days.map(d=>DAYS.indexOf(d)))||mins(m.a)-mins(n.a));
   $('plist').innerHTML=sorted.length?sorted.map(i=>`<div class="vrow s-${i.s}"><b>${esc(tname(i)||i.ac||'')}</b><span>${esc(i.d)}${i.n?` (${esc(i.n)}회)`:''}</span><span class="when">${i.days.length===7?'매일':i.days.join('·')} ${i.a}–${i.b}${i.ac?' · '+esc(i.ac):''}</span><span class="pill">${stLabel(i)}</span></div>`).join(''):'<div class="none">담은 수업이 없어요.</div>';
 }
@@ -304,7 +309,7 @@ async function openPerson(id,quiet){
   const seq=++openSeq;openId=id;
   if(!quiet){
     $('listView').hidden=true;$('personView').hidden=false;$('pname').textContent='불러오는 중…';
-    ['pstats','legend','grid','plist'].forEach(k=>$(k).innerHTML='');
+    ['pstats','legend','grid','plist','month'].forEach(k=>$(k).innerHTML='');
   }
   try{
     const r=await fetch(API+'/public/'+encodeURIComponent(id)+'?t='+Date.now(),{cache:'no-store'});
