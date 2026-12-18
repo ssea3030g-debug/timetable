@@ -35,7 +35,13 @@
 .mcal .mi .t{font-weight:700;color:var(--h)}
 .mcal .mi .tm,.mcal .mi .k{color:var(--muted);font-variant-numeric:tabular-nums}
 .mcal .mi .k.b{color:var(--h);font-weight:700}
-.mcal-note{font-size:12px;color:var(--muted);margin:6px 0 0}`;
+.mcal-note{font-size:12px;color:var(--muted);margin:6px 0 0}
+.mcal-fee{margin-top:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:10px 12px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.mcal-fee .tot{font-size:15px;font-weight:700}
+.mcal-fee .fr{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;border-top:1px solid var(--line);padding-top:6px}
+.mcal-fee .fr .amt{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}
+.mcal-fee .fr .how{font-size:11.5px;color:var(--muted)}
+.mcal-fee .miss{color:var(--warn);font-weight:600}`;
   let styled = false;
 
   // 수업 하나의 실제 수업 날짜들: [{date:'2027-01-03', k:회차(없으면 0), n:전체 회차(없으면 0)}]
@@ -74,10 +80,11 @@
       const today = new Date(), tkey = key(today);
       const starts = real.map(i => okDate(i.sd) ? i.sd : null).filter(Boolean).sort();
       const first = parse((starts[0] || tkey).slice(0, 8) + '01');
-      const byDate = {};
+      const byDate = {}, all = new Map();
       let last = SEASON_END;
       for (const i of items) {
         const ss = sessions(i, first);
+        all.set(i, ss);
         for (const s of ss) (byDate[s.date] = byDate[s.date] || []).push({ i, s });
         if (ss.length && ss[ss.length - 1].date > last) last = ss[ss.length - 1].date;
       }
@@ -103,6 +110,7 @@
       const pi = months.indexOf(ym);
       el.innerHTML = `<div class="mcal-bar"><button type="button" data-mv="-1"${pi <= 0 ? ' disabled' : ''} aria-label="이전 달">◀</button><b>${y}년 ${m}월</b><button type="button" data-mv="1"${pi >= months.length - 1 ? ' disabled' : ''} aria-label="다음 달">▶</button><span class="mcal-sum">이 달 수업 ${cnt}회 · ${Math.round(hrs * 10) / 10}시간</span></div>` +
         `<div class="scroll"><div class="mcal">${HEAD.map((h, k) => `<div class="mh${k > 4 ? ' we' : ''}">${h}</div>`).join('')}${html}</div></div>` +
+        (opt.footer ? opt.footer(ym, [...all].map(([i, ss]) => ({ i, first: ss.length ? ss[0].date : '', count: ss.filter(s => s.date.slice(0, 7) === ym).length }))) : '') +
         `<p class="mcal-note">개강일부터 수업 요일마다 회차를 세어 그렸어요. 회차가 정해지지 않은 수업은 ${SEASON_END.slice(5, 7) * 1}월 말까지 계속하는 것으로 보여요. 휴강·보강은 반영되지 않아요.</p>`;
     }
 

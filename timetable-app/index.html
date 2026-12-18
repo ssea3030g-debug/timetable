@@ -284,8 +284,25 @@ let OV={};try{OV=JSON.parse(localStorage.getItem(SKEY)||'{}')||{}}catch(e){OV={}
 const saveOV=()=>{try{localStorage.setItem(SKEY,JSON.stringify(OV))}catch(e){}touch()};
 const ckey=i=>[i.ac||'',i.t||'',i.d||'',i.k||''].join('|');
 const money=v=>typeof v==='number'?v.toLocaleString('ko-KR')+'원':esc(v);
+// 비용을 내는 방식: 직접 고른 값, 없으면 회차가 정해진 수업·특강은 개강 달에 한 번, 회차 없는 정규반은 수업 있는 달마다
+const feeMode=i=>i.feeMode||(i.k==='정규반'&&!(parseInt(i.n,10)>0)?'monthly':'once');
+// 월별 시간표 아래: 이 달에 내야 할 비용 (같은 강의의 여러 요일 칸은 한 강의로 묶음)
+function monthFees(ym,rows){
+  const g=new Map();
+  for(const r of rows){if(r.i.custom)continue;const k=ckey(r.i);const c=g.get(k)||{i:r.i,first:'',count:0,fee:undefined,mode:undefined};
+    if(r.first&&(!c.first||r.first<c.first))c.first=r.first;c.count+=r.count;if(c.fee==null&&r.i.fee!=null)c.fee=r.i.fee;if(!c.mode&&r.i.feeMode)c.mode=r.i.feeMode;g.set(k,c)}
+  const due=[...g.values()].map(c=>({...c,mode:c.mode||feeMode(c.i)})).filter(c=>c.mode==='monthly'?c.count>0:c.first.slice(0,7)===ym);
+  const [y,m]=ym.split('-').map(Number);
+  if(!due.length)return `<div class="mcal-fee"><span class="tot">${m}월에 낼 비용 없음</span><span class="how">이 달에 개강하거나 수업이 있는 매달 내는 강의가 없어요.</span></div>`;
+  const sum=due.filter(c=>typeof c.fee==='number').reduce((a,c)=>a+c.fee,0),miss=due.filter(c=>typeof c.fee!=='number');
+  return `<div class="mcal-fee"><span class="tot">${m}월에 낼 비용 ${sum.toLocaleString('ko-KR')}원${miss.length?` <span class="miss">+ 비용 모르는 강의 ${miss.length}개</span>`:''}</span>`+
+    due.sort((a,b)=>(a.first<b.first?-1:1)).map(c=>`<div class="fr s-${c.i.s}"><b style="color:var(--h)">${esc(c.i.t?tname(c.i):(c.i.ac||''))}</b><span>${esc(c.i.d)}</span><span class="how">${c.mode==='monthly'?`매달 · 이 달 ${c.count}회`:`개강 ${Number(c.first.slice(5,7))}/${Number(c.first.slice(8))} · 한 번`}</span><span class="amt">${typeof c.fee==='number'?money(c.fee):`<span class="miss">비용 미입력${c.fee?` (메모: ${esc(c.fee)})`:''}</span>`}</span></div>`).join('')+
+    (miss.length?`<span class="how">비용을 모르는 강의는 합계에 넣지 않았어요. 수업 목록의 '비용' 버튼으로 금액을 적으면 여기에 더해져요.</span>`:'')+
+    `<span class="how">비용 버튼에서 강의마다 '개강하는 달에 한 번' 또는 '수업 있는 달마다'를 고를 수 있어요.</span></div>`;
+}
 function applyOv(i){
   const g=ORIG[i.id],o=OV[i.id];
+  i.feeMode=o&&(o.feeMode==='once'||o.feeMode==='monthly')?o.feeMode:undefined;
   i.fee=o&&(typeof o.fee==='number'||(typeof o.fee==='string'&&o.fee))?(typeof o.fee==='number'?o.fee:o.fee.slice(0,40)):undefined;
   if(!o||!o.st){Object.assign(i,{st:g.st,q:g.q,ord:g.ord,lab:g.lab,closed:g.closed});return}
   i.st=o.st;i.closed=o.closed?1:0;
@@ -397,7 +414,7 @@ function renderList(cl,bad){
       `${vs[i.id]?`<span class="vs">겹침 ↔ ${esc(vs[i.id].join(', '))}</span>`:''}</div>${ctl(i)}</div>`+
       `<button type="button" data-id="${i.id}" aria-pressed="${on[i.id]}">${on[i.id]?'✓ 담음':'+ 추가'}</button></div>`).join('')}).join('');
 }
-const MCAL=MonthCal($('month'),{label:i=>i.custom?i.d:i.t?tname(i):(i.ac||i.d),sub:i=>i.custom?(i.note||''):i.d,cls:i=>CAND[i.id]&&!i.custom?'cand':''});
+const MCAL=MonthCal($('month'),{label:i=>i.custom?i.d:i.t?tname(i):(i.ac||i.d),sub:i=>i.custom?(i.note||''):i.d,cls:i=>CAND[i.id]&&!i.custom?'cand':'',footer:monthFees});
 function render(){const cl=clashes();const bad=renderTop(cl);renderControls();renderList(cl,bad);MCAL.draw(ITEMS.filter(i=>on[i.id]))}
 function renderListOnly(){renderControls();renderList(clashes())}
 
@@ -480,6 +497,7 @@ function openFee(id){
   m.innerHTML=`<form class="cform" id="fee-form" novalidate><h3>수강비용 적기</h3>
   <p class="note">${esc(it.custom?it.d:tname(it))} · ${esc(it.d)}</p>
   <label>비용 (원, 숫자만)<input id="fee-in" type="text" inputmode="numeric" maxlength="10" placeholder="예: 900000" value="${typeof it.fee==='number'?it.fee:''}" autocomplete="off"></label>
+  <label>내는 방식<select id="fee-mode"><option value="once"${feeMode(it)==='once'?' selected':''}>개강하는 달에 한 번 (전체 비용)</option><option value="monthly"${feeMode(it)==='monthly'?' selected':''}>수업 있는 달마다 (한 달 비용)</option></select></label>
   <div class="cbtn"><button type="submit" class="pri">저장</button><button type="button" id="fee-cancel">취소</button>${it.fee?'<button type="button" class="del" id="fee-del">지우기</button>':''}</div></form>`;
   document.body.appendChild(m);
   // 같은 강의의 모든 요일·시간 칸에 같은 비용을 적음 (그래야 합계가 두 번 세어지지 않음)
@@ -488,7 +506,7 @@ function openFee(id){
     ITEMS.filter(x=>!x.custom&&ckey(x)===key).forEach(x=>{
       const cur=OV[x.id]||{};
       const next={...cur,st:cur.st||x.st,closed:cur.st?cur.closed:(x.closed?1:0),q:cur.q||x.q};
-      if(v===null)delete next.fee;else next.fee=v;
+      if(v===null){delete next.fee;delete next.feeMode}else{next.fee=v;next.feeMode=$('fee-mode').value}
       OV[x.id]=next;applyOv(x);
     });
     saveOV();closeFee();render();
