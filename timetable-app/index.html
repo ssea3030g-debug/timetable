@@ -388,7 +388,7 @@ function renderList(cl,bad){
   $('list').innerHTML=Object.keys(SUBJ).map(s=>{
     const its=shown.filter(i=>i.s===s);if(!its.length)return '';
     return `<div class="grp s-${s}">${SUBJ[s]}<span>${its.length}개 · ${its.filter(i=>on[i.id]).length}개 담음</span></div>`+its.map(i=>
-      `<div class="row s-${i.s}${on[i.id]?'':' off'}${CAND[i.id]?' cand':''}"><div class="when"><b>${i.days.length>3?'매일':i.days.join('·')}</b>${i.a}–${i.b}</div>`+
+      `<div class="row s-${i.s}${on[i.id]?'':' off'}${CAND[i.id]?' cand':''}"><div class="when"><b>${i.days.length===7?'매일':i.days.join('·')}</b>${i.a}–${i.b}</div>`+
       `<div class="what"><div class="n"><em>${CAND[i.id]?'★ ':''}${esc(tname(i))}</em> ${esc(i.d)}${i.n?` (${i.n}회)`:''}</div>`+
       `<div class="m">${i.ac?`<span class="pill ac">${esc(i.ac)}</span>`:''}<span class="pill">${i.k}</span>${i.ucourse?'<span class="pill">내가 추가</span>':''}`+
       `${i.st!=='c'||i.closed?`<span class="pill">${stLabel(i)}</span>`:''}`+
@@ -593,7 +593,7 @@ function drawTimetable(all){
   };
   const rows=[0,1,2].map(b=>DAYS.map(d=>act.filter(i=>i.days.includes(d)&&band(i)===b).sort((m,n)=>mins(m.a)-mins(n.a)).map(prep)));
   const rh=rows.map(r=>Math.max(58,...r.map(c=>c.reduce((a,x)=>a+x.h+G,0)+G)));
-  const foot=shorts.map(i=>`단기 · ${tname(i)} ${i.d}${i.n?` (${i.n}회)`:''} · ${i.per} · ${i.days.length>3?'매일':i.days.join('·')} ${i.a}–${i.b}${i.ac?' · '+i.ac:''}`);
+  const foot=shorts.map(i=>`단기 · ${tname(i)} ${i.d}${i.n?` (${i.n}회)`:''} · ${i.per} · ${i.days.length===7?'매일':i.days.join('·')} ${i.a}–${i.b}${i.ac?' · '+i.ac:''}`);
   ctx.font=`400 11px ${FONT}`;
   const footL=foot.flatMap(t=>wrapText(ctx,t,W-P*2-LW-G));
   const H=P+HH+G+rh.reduce((a,h)=>a+h+G,0)+(footL.length?footL.length*16+8:0)+P-G+G;
