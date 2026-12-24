@@ -70,6 +70,11 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 .hint{font-size:11.5px;color:var(--muted);margin:0}
 .empty{grid-column:1/-1;text-align:center;color:var(--muted);font-size:12.5px;padding:14px 0}
 .cell{background:var(--surface);border:1px solid var(--line);border-radius:6px;min-height:54px;padding:4px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.wsbox{margin-top:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+.wso{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.wst{overflow-x:auto}.wst table{border-collapse:collapse;width:100%;font-size:11.5px;text-align:center}
+.wst th,.wst td{border:1px solid var(--line);padding:3px 4px;white-space:nowrap}.wst th small{display:block;font-weight:400;color:var(--muted)}
+.wst td.c{background:color-mix(in oklab,var(--h) 16%,var(--surface));color:var(--h);font-weight:700}.wst td.off{color:var(--muted)}
 .cell.clash{border-color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)}
 
 .chip{--h:var(--his);font:inherit;color:var(--fg);text-align:left;width:100%;cursor:pointer;
@@ -206,6 +211,7 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
     <div class="stats" id="mystat"></div>
     <div class="stats" id="feesum"></div>
     <div id="conflicts"></div>
+    <div id="wsbox"></div>
   </section>
 
   <section>
@@ -321,6 +327,36 @@ const ctl=i=>`<div class="ctl"><select id="st-${i.id}" data-st="${i.id}" aria-la
   `${i.st==='w'?`<input id="q-${i.id}" data-q="${i.id}" type="number" inputmode="numeric" min="1" placeholder="대기 번호" value="${i.q||''}" aria-label="대기 번호">`:''}`+
   `<button type="button" class="star" data-fee="${i.id}">${i.fee?'비용 수정':'비용'}</button>`+
   `<button type="button" class="star" data-cand="${i.id}" aria-pressed="${!!CAND[i.id]}">${CAND[i.id]?'★ 후보':'☆ 후보'}</button>${i.ucourse?`<button type="button" class="star" data-uedit="${i.id}">수정</button>`:''}</div>`;
+// 러셀 윈터스쿨 시간표 고르기: 평일 08~22시는 의무, 토·일 자습과 0교시·심야는 고름 (러셀 대치 2027 윈터스쿨 모집요강의 표준시간표)
+const WKEY='winter-tt-wsopt-v1';
+const WSO=[['sat','토요일 자습'],['sun','일요일 자습'],['early','0교시 (07:00)'],['late','심야 9·10교시 (~24:00)']];
+const WSP=[['0교시','07:00','07:50','early'],['1교시','08:00','08:30'],['2교시','08:50','10:10'],['3교시','10:30','12:10'],['4교시','13:20','14:30'],['5교시','14:50','16:00'],['6교시','16:20','17:30'],['7교시','18:40','20:10'],['8교시','20:30','22:00'],['9교시','22:20','23:10','late'],['10교시','23:20','24:00','late']];
+let WSOPT={};try{WSOPT=JSON.parse(localStorage.getItem(WKEY)||'{}')||{}}catch(e){WSOPT={}}
+function applyWs(){const i=ITEMS.find(x=>x.id==='ws01');if(!i)return;
+  i.days=['월','화','수','목','금'].concat(WSOPT.sat?['토']:[],WSOPT.sun?['일']:[]);
+  i.a=WSOPT.early?'07:00':'08:00';i.b=WSOPT.late?'24:00':'22:00';i.n=String(20+(WSOPT.sat?5:0)+(WSOPT.sun?5:0))}
+applyWs();
+function renderWs(){
+  const box=$('wsbox');if(!on.ws01){box.innerHTML='';return}
+  const cls=ITEMS.filter(i=>on[i.id]&&i.ac==='러셀 대치'&&!i.ws&&!i.per),T=cls.reduce((a,i)=>a+i.days.length*3,0);
+  const cell=(d,p)=>{
+    const c=cls.find(i=>i.days.includes(d)&&mins(i.a)<mins(p[2])&&mins(p[1])<mins(i.b));
+    if(c)return `<td class="c s-${c.s}" title="${esc(c.d)}">${esc(tname(c))}</td>`;
+    const we=d==='토'||d==='일';
+    const study=p[3]?!we&&WSOPT[p[3]]:!we||WSOPT[d==='토'?'sat':'sun'];
+    return study?'<td>자습</td>':'<td class="off">–</td>';
+  };
+  box.innerHTML=`<div class="wsbox"><b>러셀 윈터스쿨 시간표 고르기</b><div class="wso">`+
+    WSO.map(([k,v])=>`<label><input type="checkbox" data-wso="${k}"${WSOPT[k]?' checked':''}> ${v}</label>`).join('')+
+    `</div><div class="wso"><button type="button" class="star" data-wspick="1">러셀 단과 고르기</button><span>고른 단과 ${cls.length}개 · ${T}T (주 1회 3T 기준)</span></div>`+
+    `<div class="wst"><table><tr><th></th>${DAYS.map(d=>`<th>${d}</th>`).join('')}</tr>`+
+    WSP.filter(p=>!p[3]||WSOPT[p[3]]).map(p=>`<tr><th>${p[0]}<small>${p[1]}–${p[2]}</small></th>${DAYS.map(d=>cell(d,p)).join('')}</tr>`).join('')+
+    `</table></div><small>점심 12:10~13:20, 저녁 17:30~18:40. 고른 러셀 단과는 그 교시에 강사 이름으로 들어갑니다. 급식은 러셀 홈페이지에서 따로 신청해요.</small></div>`;
+}
+document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.wso;if(!k)return;
+  WSOPT[k]=e.target.checked;try{localStorage.setItem(WKEY,JSON.stringify(WSOPT))}catch(x){}applyWs();touch();render()});
+document.addEventListener('click',e=>{if(!e.target.closest('[data-wspick]'))return;
+  F.ac='러셀 대치';F.sj=F.day=F.kind=F.q='';renderListOnly();$('f-ac').scrollIntoView({behavior:'smooth',block:'start'})});
 const stLabel=it=>it.lab?it.lab:it.st==='ok'?'신청완료':it.st==='w'?(it.q?'대기 '+it.q:it.ord?'신청중 · 순번 '+it.ord:'신청중(대기 포함)'):it.closed?'미신청 · 마감':'미신청';
 
 function clashes(){
@@ -416,7 +452,7 @@ function renderList(cl,bad){
       `<button type="button" data-id="${i.id}" aria-pressed="${on[i.id]}">${on[i.id]?'✓ 담음':'+ 추가'}</button></div>`).join('')}).join('');
 }
 const MCAL=MonthCal($('month'),{label:i=>i.custom?i.d:i.t?tname(i):(i.ac||i.d),sub:i=>i.custom?(i.note||''):i.d,cls:i=>CAND[i.id]&&!i.custom?'cand':'',footer:monthFees});
-function render(){const cl=clashes();const bad=renderTop(cl);renderControls();renderList(cl,bad);MCAL.draw(ITEMS.filter(i=>on[i.id]))}
+function render(){const cl=clashes();const bad=renderTop(cl);renderWs();renderControls();renderList(cl,bad);MCAL.draw(ITEMS.filter(i=>on[i.id]))}
 function renderListOnly(){renderControls();renderList(clashes())}
 
 document.addEventListener('click',e=>{
@@ -687,7 +723,7 @@ const connected=()=>!!(srv()||token());
 const nowTime=()=>new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
 const localT=()=>+lget(MKEY)||0;
 function touch(){if(!SYNC)return;lset(MKEY,String(Date.now()));clearTimeout(timer);if(connected())timer=setTimeout(push,1500)}
-const snap=()=>JSON.stringify({v:1,t:localT(),on:Object.fromEntries(Object.entries(on).filter(([,v])=>v)),ov:OV,cu:CUSTOM,uc:UC,cd:candList()});
+const snap=()=>JSON.stringify({v:1,t:localT(),on:Object.fromEntries(Object.entries(on).filter(([,v])=>v)),ov:OV,cu:CUSTOM,uc:UC,cd:candList(),ws:WSOPT});
 const b64e=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,'')),c=>c.charCodeAt(0)));
 const API=()=>`https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${SYNC.path}`;
@@ -715,6 +751,7 @@ function adopt(r){
     CUSTOM.forEach(c=>{ORIG[c.id]={st:'c'};ITEMS.push(c)});
     try{localStorage.setItem(CKEY,JSON.stringify(CUSTOM))}catch(e){}
   }
+  if(r.ws&&typeof r.ws==='object'){WSOPT={};WSO.forEach(([k])=>{WSOPT[k]=!!r.ws[k]});try{localStorage.setItem(WKEY,JSON.stringify(WSOPT))}catch(e){}applyWs()}
   const ids=new Set(ITEMS.map(i=>i.id));
   on=defaults();Object.keys(r.on||{}).forEach(k=>{if(ids.has(k))on[k]=true});
   OV={};Object.entries(r.ov||{}).forEach(([k,v])=>{if(ids.has(k))OV[k]=v});
