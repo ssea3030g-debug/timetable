@@ -336,8 +336,23 @@ function applyWs(){const i=ITEMS.find(x=>x.id==='ws01');if(!i)return;
   i.days=['월','화','수','목','금'].concat(WSOPT.sat?['토']:[],WSOPT.sun?['일']:[]);
   i.a=WSOPT.early?'07:00':'08:00';i.b=WSOPT.late?'24:00':'22:00';i.n=String(20+(WSOPT.sat?5:0)+(WSOPT.sun?5:0))}
 applyWs();
-function renderWs(){
-  const box=$('wsbox');if(!on.ws01){box.innerHTML='';return}
+// 시대인재 기숙 윈터스쿨(예비고3) 선택 과목: 시대인재 공식 블로그의 커리큘럼. 수업 시간은 공개돼 있지 않아 과목만 고름
+const SDO=[['sdSci','통합과학 (주 400분)'],['sdSoc','통합사회 (주 400분)']];
+const SDE=[['sdK1','언어(문법) 특강'],['sdK2','문학 특강'],['sdM1','미적분1 기출/심화 특강'],['sdM2','확률과 통계 기출/심화 특강']];
+function sidaeBox(){
+  if(!on.ws02)return '';
+  const chk=([k,v])=>`<label><input type="checkbox" data-wso="${k}"${WSOPT[k]?' checked':''}> ${v}</label>`;
+  const n=SDO.filter(([k])=>WSOPT[k]).length,ex=SDE.filter(([k])=>WSOPT[k]).map(([,v])=>v);
+  return `<div class="wsbox"><b>시대인재 기숙 윈터스쿨 과목 고르기</b>`+
+    `<span>필수: 국어 문학+독서 200분 · 수학 대수+미적분1+확통 700분 · 영어 종합 100분 (주당)</span>`+
+    `<div class="wso"><span>탐구 (하나 필수, 둘 다 가능)</span>${SDO.map(chk).join('')}</div>`+
+    `<div class="wso"><span>선택 특강</span>${SDE.map(chk).join('')}</div>`+
+    `<span>${n?`필수 수업 주 ${1000+400*n}분`:'<b style="color:var(--warn)">통합과학·통합사회 중 하나를 골라 주세요</b>'}${ex.length?` · 선택: ${ex.join(', ')}`:''}</span>`+
+    `<small>선택 수업 신청은 입소 후에 합니다. 필수 수업과 겹치면 영상으로 제공됩니다. 요일·시간은 공개돼 있지 않아요.</small></div>`;
+}
+function renderWs(){$('wsbox').innerHTML=russelBox()+sidaeBox()}
+function russelBox(){
+  if(!on.ws01)return '';
   const cls=ITEMS.filter(i=>on[i.id]&&i.ac==='러셀 대치'&&!i.ws&&!i.per),T=cls.reduce((a,i)=>a+i.days.length*3,0);
   const cell=(d,p)=>{
     const c=cls.find(i=>i.days.includes(d)&&mins(i.a)<mins(p[2])&&mins(p[1])<mins(i.b));
@@ -346,7 +361,7 @@ function renderWs(){
     const study=p[3]?!we&&WSOPT[p[3]]:!we||WSOPT[d==='토'?'sat':'sun'];
     return study?'<td>자습</td>':'<td class="off">–</td>';
   };
-  box.innerHTML=`<div class="wsbox"><b>러셀 윈터스쿨 시간표 고르기</b><div class="wso">`+
+  return `<div class="wsbox"><b>러셀 윈터스쿨 시간표 고르기</b><div class="wso">`+
     WSO.map(([k,v])=>`<label><input type="checkbox" data-wso="${k}"${WSOPT[k]?' checked':''}> ${v}</label>`).join('')+
     `</div><div class="wso"><button type="button" class="star" data-wspick="1">러셀 단과 고르기</button><span>고른 단과 ${cls.length}개 · ${T}T (주 1회 3T 기준)</span></div>`+
     `<div class="wst"><table><tr><th></th>${DAYS.map(d=>`<th>${d}</th>`).join('')}</tr>`+
@@ -751,7 +766,7 @@ function adopt(r){
     CUSTOM.forEach(c=>{ORIG[c.id]={st:'c'};ITEMS.push(c)});
     try{localStorage.setItem(CKEY,JSON.stringify(CUSTOM))}catch(e){}
   }
-  if(r.ws&&typeof r.ws==='object'){WSOPT={};WSO.forEach(([k])=>{WSOPT[k]=!!r.ws[k]});try{localStorage.setItem(WKEY,JSON.stringify(WSOPT))}catch(e){}applyWs()}
+  if(r.ws&&typeof r.ws==='object'){WSOPT={};WSO.concat(SDO,SDE).forEach(([k])=>{WSOPT[k]=!!r.ws[k]});try{localStorage.setItem(WKEY,JSON.stringify(WSOPT))}catch(e){}applyWs()}
   const ids=new Set(ITEMS.map(i=>i.id));
   on=defaults();Object.keys(r.on||{}).forEach(k=>{if(ids.has(k))on[k]=true});
   OV={};Object.entries(r.ov||{}).forEach(([k,v])=>{if(ids.has(k))OV[k]=v});
