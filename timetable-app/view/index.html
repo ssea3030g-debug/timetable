@@ -17,7 +17,7 @@
   --bg:#f3f5f9; --surface:#ffffff; --sunken:#e9edf4; --line:#d5dbe6;
   --fg:#111a2e; --muted:#5b6578; --navy:#0b1a38;
   --warn:#c2330f; --warn-bg:#fdebe4;
-  --kor:#b3261e; --math:#1d5fd0; --eng:#7a3fc4; --sci:#0c7c59; --soc:#b06a00; --his:#5a6472; --my:#546e7a;
+  --kor:#b3261e; --math:#1d5fd0; --eng:#7a3fc4; --sci:#0c7c59; --soc:#b06a00; --his:#5a6472; --my:#546e7a; --ws:#8d4b32;
   --sci2:#0a7a8f; --soc2:#a23e86; --ess:#5c7a1c;
   --font:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
 }
@@ -25,14 +25,14 @@
   --bg:#0d121d; --surface:#161d2c; --sunken:#1e2738; --line:#2e3a50;
   --fg:#e8ecf5; --muted:#9aa5ba; --navy:#dfe6f7;
   --warn:#ff8a66; --warn-bg:#3a1c13;
-  --kor:#ff8f87; --math:#7fb0ff; --eng:#c39bff; --sci:#5fd3ac; --soc:#f0b25a; --his:#aab3c2; --my:#a9bcc6;
+  --kor:#ff8f87; --math:#7fb0ff; --eng:#c39bff; --sci:#5fd3ac; --soc:#f0b25a; --his:#aab3c2; --my:#a9bcc6; --ws:#e0a58c;
   --sci2:#5fc9dc; --soc2:#eb9fd3; --ess:#b5d36e;
   color-scheme:dark } }
 :root[data-theme="dark"]{
   --bg:#0d121d; --surface:#161d2c; --sunken:#1e2738; --line:#2e3a50;
   --fg:#e8ecf5; --muted:#9aa5ba; --navy:#dfe6f7;
   --warn:#ff8a66; --warn-bg:#3a1c13;
-  --kor:#ff8f87; --math:#7fb0ff; --eng:#c39bff; --sci:#5fd3ac; --soc:#f0b25a; --his:#aab3c2; --my:#a9bcc6;
+  --kor:#ff8f87; --math:#7fb0ff; --eng:#c39bff; --sci:#5fd3ac; --soc:#f0b25a; --his:#aab3c2; --my:#a9bcc6; --ws:#e0a58c;
   --sci2:#5fc9dc; --soc2:#eb9fd3; --ess:#b5d36e;
   color-scheme:dark }
 
@@ -84,7 +84,7 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 .chip .st{font-size:10.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
 .chip .st.x{color:var(--warn)}
 .s-kor{--h:var(--kor)}.s-math{--h:var(--math)}.s-eng{--h:var(--eng)}.s-sci{--h:var(--sci)}.s-soc{--h:var(--soc)}.s-his{--h:var(--his)}.s-my{--h:var(--my)}
-.s-sci2{--h:var(--sci2)}.s-soc2{--h:var(--soc2)}.s-ess{--h:var(--ess)}
+.s-sci2{--h:var(--sci2)}.s-soc2{--h:var(--soc2)}.s-ess{--h:var(--ess)}.s-ws{--h:var(--ws)}
 
 /* 강좌 탐색 */
 .tabs{display:flex;gap:6px;flex-wrap:wrap}
@@ -230,7 +230,7 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 <script>
 const API='https://timetable-server.ssea3030g.workers.dev';
 const DAYS=['월','화','수','목','금','토','일'];
-const SUBJ={kor:'국어',math:'수학',eng:'영어',sci:'통합과학',soc:'통합사회',his:'한국사',sci2:'과탐 선택',soc2:'사탐 선택',ess:'논술',my:'내 일정'};
+const SUBJ={kor:'국어',math:'수학',eng:'영어',sci:'통합과학',soc:'통합사회',his:'한국사',sci2:'과탐 선택',soc2:'사탐 선택',ess:'논술',ws:'윈터스쿨',my:'내 일정'};
 const BY=Object.fromEntries(ITEMS.map(i=>[i.id,i]));
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -268,7 +268,7 @@ function renderPerson(p){
   for(let b=0;b<3;b++){
     g+=`<div class="gh">${BL[b][0]}<small>${BL[b][1]}</small></div>`;
     DAYS.forEach(d=>{
-      const its=items.filter(i=>i.days.includes(d)&&band(i)===b).sort((m,n)=>mins(m.a)-mins(n.a));
+      const its=items.filter(i=>!i.ws&&i.days.includes(d)&&band(i)===b).sort((m,n)=>mins(m.a)-mins(n.a));
       g+=`<div class="cell${its.length?'':' vac'}" style="cursor:default">`+its.map(i=>
         `<div class="chip s-${i.s} ${i.st==='ok'||i.custom?'':i.st}" style="flex:${Math.max(1,mins(i.b)-mins(i.a))} 1 auto"><span class="tm">${i.a}–${i.b}${i.ac?' · '+esc(i.ac):''}</span><span class="t">${esc(i.custom?i.d:tname(i))}</span><span class="d">${esc(i.custom?(i.note||''):i.d+(i.n?` (${esc(i.n)}회)`:''))}</span>${i.custom?'':`<span class="st">${stLabel(i)}</span>`}</div>`).join('')+`</div>`;
     });

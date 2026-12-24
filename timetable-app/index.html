@@ -17,7 +17,7 @@
   --bg:#f3f5f9; --surface:#ffffff; --sunken:#e9edf4; --line:#d5dbe6;
   --fg:#111a2e; --muted:#5b6578; --navy:#0b1a38;
   --warn:#c2330f; --warn-bg:#fdebe4;
-  --kor:#b3261e; --math:#1d5fd0; --eng:#7a3fc4; --sci:#0c7c59; --soc:#b06a00; --his:#5a6472; --my:#546e7a;
+  --kor:#b3261e; --math:#1d5fd0; --eng:#7a3fc4; --sci:#0c7c59; --soc:#b06a00; --his:#5a6472; --my:#546e7a; --ws:#8d4b32;
   --sci2:#0a7a8f; --soc2:#a23e86; --ess:#5c7a1c;
   --font:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
 }
@@ -25,14 +25,14 @@
   --bg:#0d121d; --surface:#161d2c; --sunken:#1e2738; --line:#2e3a50;
   --fg:#e8ecf5; --muted:#9aa5ba; --navy:#dfe6f7;
   --warn:#ff8a66; --warn-bg:#3a1c13;
-  --kor:#ff8f87; --math:#7fb0ff; --eng:#c39bff; --sci:#5fd3ac; --soc:#f0b25a; --his:#aab3c2; --my:#a9bcc6;
+  --kor:#ff8f87; --math:#7fb0ff; --eng:#c39bff; --sci:#5fd3ac; --soc:#f0b25a; --his:#aab3c2; --my:#a9bcc6; --ws:#e0a58c;
   --sci2:#5fc9dc; --soc2:#eb9fd3; --ess:#b5d36e;
   color-scheme:dark } }
 :root[data-theme="dark"]{
   --bg:#0d121d; --surface:#161d2c; --sunken:#1e2738; --line:#2e3a50;
   --fg:#e8ecf5; --muted:#9aa5ba; --navy:#dfe6f7;
   --warn:#ff8a66; --warn-bg:#3a1c13;
-  --kor:#ff8f87; --math:#7fb0ff; --eng:#c39bff; --sci:#5fd3ac; --soc:#f0b25a; --his:#aab3c2; --my:#a9bcc6;
+  --kor:#ff8f87; --math:#7fb0ff; --eng:#c39bff; --sci:#5fd3ac; --soc:#f0b25a; --his:#aab3c2; --my:#a9bcc6; --ws:#e0a58c;
   --sci2:#5fc9dc; --soc2:#eb9fd3; --ess:#b5d36e;
   color-scheme:dark }
 
@@ -84,7 +84,7 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 .chip .st{font-size:10.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
 .chip .st.x{color:var(--warn)}
 .s-kor{--h:var(--kor)}.s-math{--h:var(--math)}.s-eng{--h:var(--eng)}.s-sci{--h:var(--sci)}.s-soc{--h:var(--soc)}.s-his{--h:var(--his)}.s-my{--h:var(--my)}
-.s-sci2{--h:var(--sci2)}.s-soc2{--h:var(--soc2)}.s-ess{--h:var(--ess)}
+.s-sci2{--h:var(--sci2)}.s-soc2{--h:var(--soc2)}.s-ess{--h:var(--ess)}.s-ws{--h:var(--ws)}
 
 /* 강좌 탐색 */
 .tabs{display:flex;gap:6px;flex-wrap:wrap}
@@ -242,7 +242,7 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
   
 
   <section>
-    <p class="note">강좌 정보는 올려주신 겨울방학 강좌표 PDF(MEXX·미래탐구·새움·세정·대치명인)와 두각 예비고3 시간표 PDF, 다원 2027 고3 시간표, 시대인재 시간표, 러셀 대치 1월 단과 시간표, 수강신청 캡처를 합친 것입니다. 시간표는 요일·시간 기준 주간 반복이라, 개강일이 다른 수업끼리도 같은 시간이면 겹침으로 표시됩니다. 12/24 이전에 시작하는 단기 특강은 정규 수업과의 겹침 검사와 주간 합계에서 뺐습니다. 신청 상태는 처음에 모두 '미신청'이고, 각 수업에서 직접 바꾼 값만 저장됩니다.</p>
+    <p class="note">강좌 정보는 올려주신 겨울방학 강좌표 PDF(MEXX·미래탐구·새움·세정·대치명인)와 두각 예비고3 시간표 PDF, 다원 2027 고3 시간표, 시대인재 시간표, 러셀 대치 1월 단과 시간표, 대찬학원 시간표, 러셀·시대인재 윈터스쿨 모집 안내, 수강신청 캡처를 합친 것입니다. 시간표는 요일·시간 기준 주간 반복이라, 개강일이 다른 수업끼리도 같은 시간이면 겹침으로 표시됩니다. 윈터스쿨과 12/24 이전에 시작하는 단기 특강은 정규 수업과의 겹침 검사와 주간 합계에서 뺐습니다. 신청 상태는 처음에 모두 '미신청'이고, 각 수업에서 직접 바꾼 값만 저장됩니다.</p>
     <button class="reset" id="reset" type="button">시간표 모두 비우기</button>
   </section>
 </div>
@@ -251,7 +251,7 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 <script src="month.js?v=__BUILD__"></script>
 <script>
 const DAYS=['월','화','수','목','금','토','일'];
-const SUBJ={kor:'국어',math:'수학',eng:'영어',sci:'통합과학',soc:'통합사회',his:'한국사',sci2:'과탐 선택',soc2:'사탐 선택',ess:'논술',my:'내 일정'};
+const SUBJ={kor:'국어',math:'수학',eng:'영어',sci:'통합과학',soc:'통합사회',his:'한국사',sci2:'과탐 선택',soc2:'사탐 선택',ess:'논술',ws:'윈터스쿨',my:'내 일정'};
 const CKEY='winter-tt-custom-v1';
 let CUSTOM=[];try{CUSTOM=JSON.parse(localStorage.getItem(CKEY)||'[]')||[]}catch(e){CUSTOM=[]}
 CUSTOM.forEach(c=>ITEMS.push(c));
@@ -267,7 +267,7 @@ const KEY='winter-tt-v2',FKEY='winter-tt-filters-v1';
 const mins=s=>{const [h,m]=s.split(':').map(Number);return h*60+m};
 const band=i=>mins(i.a)<780?0:mins(i.a)<1080?1:2;
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const tname=i=>i.custom?'':i.t.split(/[+·]/).map(x=>x+'T').join('+');
+const tname=i=>i.custom||!i.t?'':i.t.split(/[+·]/).map(x=>x+'T').join('+');
 const md=s=>s?`${+s.slice(5,7)}/${+s.slice(8)}`:'';
 const dfirst=i=>Math.min(...i.days.map(d=>DAYS.indexOf(d)));
 const defaults=()=>Object.fromEntries(ITEMS.map(i=>[i.id,false]));
@@ -346,16 +346,17 @@ function renderTop(cl){
   const fees=[...feeByCourse.values()].filter(f=>f!=null),feeSum=fees.filter(f=>typeof f==='number').reduce((a,b)=>a+b,0);
   $('feesum').innerHTML=fees.length?`<span><b>${feeSum.toLocaleString('ko-KR')}</b> 원 합계</span><span>비용 적은 강의 ${fees.length}개</span>`:'';
   $('mystat').innerHTML=`<span>내 신청 전체</span><span><b>${n('ok')}</b> 신청완료</span><span><b>${n('w')}</b> 신청중·대기</span><span><b>${candList().filter(k=>ITEMS.some(i=>i.id===k&&!i.custom)).length}</b> 후보</span>`;
-  $('conflicts').innerHTML=!act.length?'':cl.length
+  const wsLine=act.filter(i=>i.ws).map(i=>`<div class="ok s-ws">윈터스쿨 · <b>${esc(i.ac)}</b> ${esc(i.d)} · ${i.days.length===7?'매일':i.days.join('·')} ${i.a}–${i.b} <small>(주간 표·겹침 계산에서는 뺐어요. 월별 시간표와 비용에는 들어갑니다)</small></div>`).join('');
+  $('conflicts').innerHTML=!act.length?'':wsLine+(cl.length
     ?`<div class="conflicts">${cl.map(c=>`<div><strong>${c.d}요일 ${BL[band(c.p)][0]}</strong> · ${esc(tname(c.p))} ${esc(c.p.d)} ↔ ${esc(tname(c.q))} ${esc(c.q.d)}</div>`).join('')}</div>`
-    :`<div class="ok">겹치는 수업이 없습니다.</div>`;
+    :`<div class="ok">겹치는 수업이 없습니다.</div>`);
   $('legend').innerHTML=Object.entries(SUBJ).map(([k,v])=>`<span class="s-${k}"><i class="dot"></i>${v}</span>`).join('')+
     `<span><i class="key"></i>확정</span><span><i class="key w"></i>신청중·대기</span><span><i class="key c"></i>미신청</span>`;
   let g=`<div></div>`+DAYS.map((d,di)=>`<div class="day${di>4?' we':''}">${d}</div>`).join('');
   for(let b=0;b<3;b++){
     g+=`<div class="gh">${BL[b][0]}<small>${BL[b][1]}</small></div>`;
     DAYS.forEach(d=>{
-      const its=act.filter(i=>i.days.includes(d)&&band(i)===b).sort((m,n)=>mins(m.a)-mins(n.a));
+      const its=act.filter(i=>!i.ws&&i.days.includes(d)&&band(i)===b).sort((m,n)=>mins(m.a)-mins(n.a));
       const clash=its.some(i=>bad.has(i.id+d));
       g+=`<div class="cell${clash?' clash':''}${its.length?'':' vac'}" data-day="${d}" data-band="${b}">`+its.map(i=>
         `<button type="button" class="chip s-${i.s} ${i.st==='ok'||i.custom?'':i.st}${CAND[i.id]&&!i.custom?' cand':''}" style="flex:${Math.max(1,mins(i.b)-mins(i.a))} 1 auto" data-${i.custom?'cu':'id'}="${i.id}" title="${i.custom?'눌러서 고치기·지우기':'누르면 시간표에서 뺍니다'}">`+
@@ -530,7 +531,7 @@ function openUC(o){
   const m=document.createElement('div');m.id='uc-modal';m.className='modal';
   m.innerHTML=`<form class="cform" id="uc-form" novalidate><h3>${ed?'학원 수업 고치기':'목록에 없는 학원 수업 추가'}</h3>
   <label>학원명<input id="uc-ac" type="text" list="uc-acs" maxlength="20" placeholder="예: 대치 OO학원" value="${esc(cur.ac)}" autocomplete="off"><datalist id="uc-acs">${acs.map(a=>`<option value="${esc(a)}"></option>`).join('')}</datalist></label>
-  <label>과목<select id="uc-s">${Object.entries(SUBJ).filter(([k])=>k!=='my').map(([k,v])=>`<option value="${k}"${cur.s===k?' selected':''}>${v}</option>`).join('')}</select></label>
+  <label>과목<select id="uc-s">${Object.entries(SUBJ).filter(([k])=>k!=='my'&&k!=='ws').map(([k,v])=>`<option value="${k}"${cur.s===k?' selected':''}>${v}</option>`).join('')}</select></label>
   <label>강사명<input id="uc-t" type="text" maxlength="30" placeholder="예: 홍길동" value="${esc(cur.t)}" autocomplete="off"></label>
   <label>강의명<input id="uc-d" type="text" maxlength="60" placeholder="예: 수능 정규반 시즌1" value="${esc(cur.d)}" autocomplete="off"></label>
   <div class="ctimes"><label>구분<select id="uc-k"><option${cur.k==='정규반'?' selected':''}>정규반</option><option${cur.k==='특강'?' selected':''}>특강</option></select></label><label>횟수 (선택)<input id="uc-n" type="text" maxlength="6" placeholder="예: 12" value="${esc(cur.n)}" autocomplete="off"></label></div>
@@ -569,7 +570,7 @@ function openUC(o){
 $('uc-add').addEventListener('click',()=>openUC({}));
 
 /* ---- 시간표 사진 만들기·저장·공유 ---- */
-const SJC={kor:'#b3261e',math:'#1d5fd0',eng:'#7a3fc4',sci:'#0c7c59',soc:'#b06a00',his:'#5a6472',sci2:'#0a7a8f',soc2:'#a23e86',ess:'#5c7a1c',my:'#546e7a'};
+const SJC={kor:'#b3261e',math:'#1d5fd0',eng:'#7a3fc4',sci:'#0c7c59',soc:'#b06a00',his:'#5a6472',sci2:'#0a7a8f',soc2:'#a23e86',ess:'#5c7a1c',ws:'#8d4b32',my:'#546e7a'};
 const FONT='"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif';
 function wrapText(ctx,text,maxW){
   const out=[];let line='';
