@@ -306,3 +306,14 @@ test('푸시 서명과 구독 확인: 서명이 맞고, 브라우저 회사의 �
   assert.equal((await handle(req('/push', { method: 'PUT', body: JSON.stringify({ endpoint: 'https://evil.example/x', keys }) }), mk())).status, 400);
   assert.equal((await handle(req('/push', { method: 'PUT', code: '', body: '{}' }), mk())).status, 401);
 });
+test('매주 할 일(every): 이름과 상관없이 기간 안에서 매주 알리고, 옮긴 것은 세지 않음', () => {
+  const s = { on: { u1: true, u2: true }, cu: [{ id: 'u1', s: 'sci', d: 'PULSE DAY 1', note: '20문항', a: '13:50', b: '14:50', days: ['월', '토'] }, { id: 'u2', s: 'my', d: '휴식', a: '18:30', b: '22:00', days: ['월'] }],
+    pl: { t: 1, every: ['u1'], from: '2026-12-28', to: '2027-01-09', extra: [] } };
+  assert.deepEqual(reminders(s, '2026-12-28').map(x => [x.title, x.body.slice(0, 4)]), [['13:50 PULSE DAY 1', '20문항'], ['오늘 체크 안 한 것 1개', '한 것은']]);
+  assert.deepEqual(reminders(s, '2026-12-26'), []); // 시작 전
+  assert.deepEqual(reminders(s, '2027-01-11'), []); // 끝난 뒤
+  assert.deepEqual(reminders(s, '2027-01-09').map(x => x.at), [kst('2027-01-09', '13:50'), kst('2027-01-09', '22:50')]); // 토요일도 매일과 같음
+  const moved = { ...s, pl: { ...s.pl, extra: [{ id: 'ux-1', date: '2026-12-29', a: '10:00', b: '11:00', s: 'sci', d: 'PULSE DAY 1', x: '', of: '2026-12-28|u1' }] } };
+  assert.deepEqual(reminders(moved, '2026-12-28'), []);
+  assert.deepEqual(reminders(moved, '2026-12-29').map(x => x.title), ['10:00 PULSE DAY 1', '오늘 체크 안 한 것 1개']);
+});

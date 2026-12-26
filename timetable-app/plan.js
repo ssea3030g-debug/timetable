@@ -1,7 +1,8 @@
 // 날짜별 계획(인강·숙제)과 '오늘 할 일'. 시간표 앱, 모두의 시간표, 서버(알림)가 같이 씀.
 // 계획은 코드로 저장된 시간표 데이터의 pl 에 들어 있음:
 //   { t: 고친 시각, msg: 이번 조정 안내, off: {날짜: 쉬는 이유}, days: {일정 id: {날짜: 할 내용}}, months: {일정 id: {'2027-03': 그 달 한 줄}},
-//     extra: [{id:'ux-…', date, a, b, s, d, x}] 그날 한 번만 있는 보충 일정 }
+//     every: [매주 할 일로 체크할 일정 id], from·to: 할 일을 보여 줄 첫날과 끝날(없으면 days 의 첫날~끝날),
+//     extra: [{id:'ux-…', date, a, b, s, d, x, of}] 그날 한 번만 있는 보충 일정. of 는 원래 못 한 할 일 '날짜|일정 id' }
 // 했는지 체크는 dn: {'날짜|일정 id': 1}. 계획이 없는 시간표에서는 아무것도 바뀌지 않음.
 (function () {
   const pad = n => String(n).padStart(2, '0');
@@ -24,8 +25,9 @@
     return {
       t: Number.isFinite(v.t) ? v.t : 0, msg: str(v.msg, 200), off: map(v.off, D, 40, 60),
       days: byId(v.days, x => map(x, D, 120, 400)), months: byId(v.months, x => map(x, /^\d{4}-\d\d$/, 120, 24)),
+      every: (Array.isArray(v.every) ? v.every : []).filter(k => typeof k === 'string' && /^[\w-]{1,24}$/.test(k)).slice(0, 60), from: D.test(v.from) ? v.from : '', to: D.test(v.to) ? v.to : '',
       extra: (Array.isArray(v.extra) ? v.extra : []).filter(x => x && /^ux-[\w-]{1,20}$/.test(x.id) && D.test(x.date) && T.test(x.a) && T.test(x.b) && x.a < x.b).slice(0, 200)
-        .map(x => ({ id: x.id, date: x.date, a: x.a, b: x.b, s: str(x.s, 8), d: str(x.d, 30), x: str(x.x, 120) }))
+        .map(x => ({ id: x.id, date: x.date, a: x.a, b: x.b, s: str(x.s, 8), d: str(x.d, 30), x: str(x.x, 120), of: /^\d{4}-\d\d-\d\d\|[\w-]{1,24}$/.test(x.of) ? x.of : '' }))
     };
   }
 
@@ -36,9 +38,10 @@
   // 계획의 첫날과 끝날
   function span(pl) {
     const ks = Object.values(pl.days).flatMap(o => Object.keys(o)).concat(pl.extra.map(x => x.date)).sort();
-    return ks.length ? [ks[0], ks[ks.length - 1]] : null;
+    const a = pl.from || ks[0], b = pl.to || ks[ks.length - 1];
+    return a && b ? [a, b] : null;
   }
-  // 그날 할 일: 계획에 적힌 것 + 이름에 숙제·복습·자습이 들어간 매주 일정 (계획 기간 안에서, 쉬는 날은 빼고)
+  // 그날 할 일: 계획에 적힌 것 + 매주 할 일(every) + 이름에 숙제·복습·자습이 들어간 매주 일정 (계획 기간 안에서, 쉬는 날은 빼고). 다른 날로 옮긴 것은 mv 에 옮긴 날짜
   function todo(list, date, pl) {
     pl = pl || PL;
     const sp = pl && span(pl);
@@ -46,9 +49,10 @@
     const day = wd(date), out = pl.extra.filter(x => x.date === date).map(x => ({ id: x.id, a: x.a, b: x.b, s: x.s, d: x.d, x: x.x }));
     for (const i of list) {
       if (!i.custom || i.extra || String(i.id).startsWith('uf-')) continue;
-      const x = has(pl.days, i.id) ? pl.days[i.id][date] : i.days.includes(day) && !pl.off[date] && /숙제|복습|자습/.test(i.d) ? i.note || ' ' : '';
+      const x = has(pl.days, i.id) ? pl.days[i.id][date] : i.days.includes(day) && !pl.off[date] && (pl.every.includes(i.id) || /숙제|복습|자습/.test(i.d)) ? i.note || ' ' : '';
       if (x) out.push({ id: i.id, a: i.a, b: i.b, s: i.s, d: i.d, x: x.trim() });
     }
+    for (const t of out) { const m = pl.extra.find(x => x.of === date + '|' + t.id); if (m) t.mv = m.date; }
     return out.sort((p, q) => (p.a < q.a ? -1 : p.a > q.a ? 1 : 0));
   }
   const weekOf = date => { const m = monday(parse(date)); return DAYS.map((_, k) => key(add(m, k))); };
@@ -58,7 +62,8 @@
   function week(list, now) {
     list = items(list);
     const mon = monday(now || new Date());
-    const next = list.flatMap(i => of(i) ? Object.keys(of(i).days) : []).filter(k => k >= key(mon)).sort()[0];
+    // 매주 할 일이 있는 시간표는 늘 이번 주를 보여 줌
+    const next = PL && PL.every.length ? key(mon) : list.flatMap(i => of(i) ? Object.keys(of(i).days) : []).filter(k => k >= key(mon)).sort()[0];
     if (!next) return { items: list.filter(i => !i.extra), label: '', dates: {} };
     const m = monday(parse(next)), dates = Object.fromEntries(DAYS.map((d, k) => [d, key(add(m, k))]));
     const md = d => d.getMonth() + 1 + '/' + d.getDate();
@@ -69,7 +74,7 @@
         return DAYS.filter(d => p.days[dates[d]] || (!i.extra && i.days.includes(d)))
           .map(d => ({ ...i, days: [d], note: [p.days[dates[d]] || p.off[dates[d]], i.note].filter(Boolean).join(' · ') }));
       }),
-      dates, label: `${key(m) === key(mon) ? '이번 주' : '다음 강의 주'} (${md(m)}~${md(add(m, 6))}) 인강`
+      dates, label: PL && PL.every.length ? '' : `${key(m) === key(mon) ? '이번 주' : '다음 강의 주'} (${md(m)}~${md(add(m, 6))}) 인강`
     };
   }
   globalThis.Plan = { set: v => { PL = clean(v); }, get: () => PL, clean, of, items, week, todo, span, weekOf, wd, key };

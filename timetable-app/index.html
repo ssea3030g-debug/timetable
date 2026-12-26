@@ -400,15 +400,15 @@ let pushMsg='';
 function renderTodo(){
   const el=$('todo'),pl=Plan.get(),sp=pl&&Plan.span(pl);el.hidden=!sp;if(!sp)return;
   const act=ITEMS.filter(i=>on[i.id]),today=Plan.key(new Date()),dlabel=d=>md(d)+'('+Plan.wd(d)+')';
-  const row=(d,t)=>`<label class="td s-${esc(t.s)}${DONE[d+'|'+t.id]?' done':''}"><input type="checkbox" data-dn="${d}|${esc(t.id)}"${DONE[d+'|'+t.id]?' checked':''}><span><span class="tm">${t.a}–${t.b}</span> <b>${esc(t.d)}</b>${t.x?`<br><span class="tx">${esc(t.x)}</span>`:''}</span></label>`;
+  const row=(d,t)=>`<label class="td s-${esc(t.s)}${DONE[d+'|'+t.id]?' done':''}"><input type="checkbox" data-dn="${d}|${esc(t.id)}"${DONE[d+'|'+t.id]?' checked':''}><span><span class="tm">${t.a}–${t.b}</span> <b>${esc(t.d)}</b>${t.x?`<br><span class="tx">${esc(t.x)}</span>`:''}${t.mv?`<br><span class="tm">${dlabel(t.mv)}로 옮겼어요</span>`:''}</span></label>`;
   const now=Plan.todo(act,today,pl),past=Plan.weekOf(today).filter(d=>d<today).map(d=>[d,Plan.todo(act,d,pl)]).filter(([,l])=>l.length);
-  const left=past.reduce((n,[d,l])=>n+l.filter(t=>!DONE[d+'|'+t.id]).length,0),open=el.querySelector('details');
+  const left=past.reduce((n,[d,l])=>n+l.filter(t=>!t.mv&&!DONE[d+'|'+t.id]).length,0),open=el.querySelector('details');
   const can='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window,isOn=pushHere();
   el.innerHTML=`<h2>오늘 할 일 <small>${dlabel(today)}${now.length?` · ${now.filter(t=>DONE[today+'|'+t.id]).length}/${now.length} 했어요`:''}</small></h2>`+
     (pl.msg&&Date.now()-pl.t<8*864e5?`<p class="pmsg">${esc(pl.msg)}</p>`:'')+
     (now.length?now.map(t=>row(today,t)).join(''):`<p class="note">${today<sp[0]?`${dlabel(sp[0])}부터 할 일이 여기에 떠요.`:'오늘은 할 일이 없어요.'}</p>`)+
     (past.length?`<details${(open?open.open:left)?' open':''}><summary>이번 주 지난 요일 · ${left?`남은 것 ${left}개`:'다 했어요'}</summary>${past.map(([d,l])=>`<p class="note tdd">${dlabel(d)}</p>`+l.map(t=>row(d,t)).join('')).join('')}</details>`:'')+
-    `<div class="tdb"><button type="button" class="tab" id="push-btn">${isOn?'알림 끄기':'알림 켜기'}</button><span class="note">${esc(pushMsg||(isOn?'이 기기에서 할 일 시작 시각과 밤 10시 50분(토요일은 저녁 6시 반)에 알려 줘요.':can?'할 일 시작 시각에 이 기기로 알려 줘요.':'이 브라우저에서는 알림을 켤 수 없어요. 아이폰은 홈 화면에 추가한 앱에서 켤 수 있어요.'))}</span></div>`;
+    `<div class="tdb"><button type="button" class="tab" id="push-btn">${isOn?'알림 끄기':'알림 켜기'}</button><span class="note">${esc(pushMsg||(isOn?`이 기기에서 할 일 시작 시각과 밤 10시 50분${pl.every.length?'':'(토요일은 저녁 6시 반)'}에 알려 줘요.`:can?'할 일 시작 시각에 이 기기로 알려 줘요.':'이 브라우저에서는 알림을 켤 수 없어요. 아이폰은 홈 화면에 추가한 앱에서 켤 수 있어요.'))}</span></div>`;
 }
 document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.dn;if(!k)return;if(e.target.checked)DONE[k]=1;else delete DONE[k];setDone(DONE);touch();render();const b=document.querySelector(`[data-dn="${k}"]`);if(b)b.focus({preventScroll:true})});
 

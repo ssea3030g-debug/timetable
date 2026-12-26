@@ -19,14 +19,14 @@ const parts = s => ({ pl: Plan.clean(s && s.pl), dn: (s && s.dn) || {}, items: (
 export function reminders(state, date) {
   const { pl, dn, items } = parts(state);
   if (!pl) return [];
-  const left = d => Plan.todo(items, d, pl).filter(t => !dn[d + '|' + t.id]);
+  const left = d => Plan.todo(items, d, pl).filter(t => !t.mv && !dn[d + '|' + t.id]);
   const out = left(date).map(t => ({ at: at(date, t.a), title: `${t.a} ${t.d}`, body: t.x }));
-  if (Plan.wd(date) === '토') {
+  if (Plan.wd(date) === '토' && !pl.every.length) { // 매주 할 일이 있는 시간표는 매일 조정하므로 토요일도 다른 날과 같음
     const n = Plan.weekOf(date).slice(0, 6).reduce((s, d) => s + left(d).length, 0);
     if (n) out.push({ at: at(date, WEEK_CHECK), title: `이번 주에 체크 안 한 것 ${n}개`, body: '한 것은 지금 체크해 주세요. 남은 것은 오늘 저녁에 다음 주 시간표로 옮겨요.' });
   } else {
     const n = left(date).length;
-    if (n) out.push({ at: at(date, DAY_CHECK), title: `오늘 체크 안 한 것 ${n}개`, body: '한 것이 있으면 체크해 주세요.' });
+    if (n) out.push({ at: at(date, DAY_CHECK), title: `오늘 체크 안 한 것 ${n}개`, body: pl.every.length ? '한 것은 지금 체크해 주세요. 남은 것은 내일 아침에 다른 날로 옮겨요.' : '한 것이 있으면 체크해 주세요.' });
   }
   return out.sort((p, q) => p.at - q.at);
 }
