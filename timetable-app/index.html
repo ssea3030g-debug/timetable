@@ -135,6 +135,9 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 .td b{color:var(--h)}
 .td.done{opacity:.55}.td.done .tx{text-decoration:line-through}
 .chip.done{opacity:.55}
+.memo{font-size:13.5px;margin-top:2px}
+#todo textarea{font:inherit;font-size:16px;line-height:1.45;color:var(--fg);background:var(--bg,transparent);border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical;width:100%;box-sizing:border-box}
+#todo-list{display:flex;flex-direction:column;gap:8px}
 .tdd{margin:8px 0 4px}.syncbox details .td{color:var(--fg);margin-bottom:6px}
 .tdb{display:flex;gap:10px;align-items:center}.tdb .tab{flex:none}.tdb .note{word-break:keep-all}
 .pmsg{margin:0;font-size:13px;line-height:1.45}
@@ -213,7 +216,11 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
     <div id="wsbox"></div>
   </section>
 
-  <section id="todo" class="syncbox" hidden></section>
+  <section id="todo" class="syncbox" hidden>
+    <div id="todo-list"></div>
+    <label class="memo" for="memo"><b>특이사항</b> <span class="note" id="memo-st"></span></label>
+    <textarea id="memo" rows="3" maxlength="500" placeholder="예: 이번 주 목요일 학원 빠짐, 월요일 4시부터 보강 들음"></textarea>
+  </section>
 
   <section>
     <div class="legend" id="legend"></div>
@@ -396,15 +403,21 @@ let DONE={};
 function setPlan(pl){Plan.set(pl);try{localStorage.setItem(PLKEY,JSON.stringify(Plan.get()))}catch(e){}}
 function setDone(o){DONE={};Object.keys(o&&typeof o==='object'?o:{}).forEach(k=>{if(o[k]&&/^\d{4}-\d\d-\d\d\|[\w-]{1,24}$/.test(k))DONE[k]=1});try{localStorage.setItem(DNKEY,JSON.stringify(DONE))}catch(e){}}
 try{Plan.set(JSON.parse(localStorage.getItem(PLKEY)||'null'));setDone(JSON.parse(localStorage.getItem(DNKEY)||'null'))}catch(e){}
+const NTKEY='winter-tt-memo-v1';
+let MEMO={x:'',t:0};
+function setMemo(o){MEMO={x:String(o&&o.x||'').slice(0,500),t:+(o&&o.t)||0};try{localStorage.setItem(NTKEY,JSON.stringify(MEMO))}catch(e){}if(document.activeElement!==$('memo'))$('memo').value=MEMO.x}
+try{setMemo(JSON.parse(localStorage.getItem(NTKEY)||'null'))}catch(e){}
+function memoState(){const pl=Plan.get();$('memo-st').textContent=!pl||!MEMO.x.trim()?'':pl.nt>=MEMO.t?'시간표에 반영했어요':(pl.every.length?'밤 11시':'토요일 저녁')+'에 시간표에 반영해요'}
+$('memo').addEventListener('input',e=>{setMemo({x:e.target.value,t:Date.now()});memoState();touch()});
 let pushMsg='';
 function renderTodo(){
   const el=$('todo'),pl=Plan.get(),sp=pl&&Plan.span(pl);el.hidden=!sp;if(!sp)return;
   const act=ITEMS.filter(i=>on[i.id]),today=Plan.key(new Date()),dlabel=d=>md(d)+'('+Plan.wd(d)+')';
   const row=(d,t)=>`<label class="td s-${esc(t.s)}${DONE[d+'|'+t.id]?' done':''}"><input type="checkbox" data-dn="${d}|${esc(t.id)}"${DONE[d+'|'+t.id]?' checked':''}><span><span class="tm">${t.a}–${t.b}</span> <b>${esc(t.d)}</b>${t.x?`<br><span class="tx">${esc(t.x)}</span>`:''}${t.mv?`<br><span class="tm">${dlabel(t.mv)}로 옮겼어요</span>`:''}</span></label>`;
   const now=Plan.todo(act,today,pl),past=Plan.weekOf(today).filter(d=>d<today).map(d=>[d,Plan.todo(act,d,pl)]).filter(([,l])=>l.length);
-  const left=past.reduce((n,[d,l])=>n+l.filter(t=>!t.mv&&!DONE[d+'|'+t.id]).length,0),open=el.querySelector('details');
+  const left=past.reduce((n,[d,l])=>n+l.filter(t=>!t.mv&&!DONE[d+'|'+t.id]).length,0),open=el.querySelector('details');memoState();
   const can='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window,isOn=pushHere();
-  el.innerHTML=`<h2>오늘 할 일 <small>${dlabel(today)}${now.length?` · ${now.filter(t=>DONE[today+'|'+t.id]).length}/${now.length} 했어요`:''}</small></h2>`+
+  $('todo-list').innerHTML=`<h2>오늘 할 일 <small>${dlabel(today)}${now.length?` · ${now.filter(t=>DONE[today+'|'+t.id]).length}/${now.length} 했어요`:''}</small></h2>`+
     (pl.msg&&Date.now()-pl.t<8*864e5?`<p class="pmsg">${esc(pl.msg)}</p>`:'')+
     (now.length?now.map(t=>row(today,t)).join(''):`<p class="note">${today<sp[0]?`${dlabel(sp[0])}부터 할 일이 여기에 떠요.`:'오늘은 할 일이 없어요.'}</p>`)+
     (past.length?`<details${(open?open.open:left)?' open':''}><summary>이번 주 지난 요일 · ${left?`남은 것 ${left}개`:'다 했어요'}</summary>${past.map(([d,l])=>`<p class="note tdd">${dlabel(d)}</p>`+l.map(t=>row(d,t)).join('')).join('')}</details>`:'')+
@@ -786,7 +799,7 @@ document.addEventListener('click',async e=>{
 const nowTime=()=>new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
 const localT=()=>+lget(MKEY)||0;
 function touch(){if(!SYNC)return;lset(MKEY,String(Date.now()));clearTimeout(timer);if(connected())timer=setTimeout(push,1500)}
-const snap=()=>JSON.stringify({v:1,t:localT(),on:Object.fromEntries(Object.entries(on).filter(([,v])=>v)),ov:OV,cu:CUSTOM,uc:UC,cd:candList(),ws:WSOPT,...(Plan.get()?{pl:Plan.get(),dn:DONE}:{})});
+const snap=()=>JSON.stringify({v:1,t:localT(),on:Object.fromEntries(Object.entries(on).filter(([,v])=>v)),ov:OV,cu:CUSTOM,uc:UC,cd:candList(),ws:WSOPT,...(Plan.get()?{pl:Plan.get(),dn:DONE,...(MEMO.t?{nt:MEMO}:{})}:{})});
 const b64e=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,'')),c=>c.charCodeAt(0)));
 const API=()=>`https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${SYNC.path}`;
@@ -800,7 +813,7 @@ function paintSync(){
   setMsg(syncMsg||(sv?'내 코드로 서버에 저장 중 · 담은 수업, 신청 상태, 내 일정을 바꾸면 자동으로 저장돼요.':on_?'GitHub에 연결됨 · 바꾸면 자동으로 저장돼요.':'연결하지 않았어요. 내 코드를 적으면 이 기기의 내용이 서버에 저장되고, 같은 코드를 적은 다른 기기에서도 볼 수 있어요.'));
 }
 function adopt(r){
-  setPlan(r.pl);setDone(r.dn);
+  setPlan(r.pl);setDone(r.dn);setMemo(r.nt);
   if(Array.isArray(r.uc)){
     UC.forEach(c=>{const k=ITEMS.indexOf(c);if(k>=0)ITEMS.splice(k,1)});
     UC=r.uc.map(cleanUC).filter(Boolean);

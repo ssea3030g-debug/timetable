@@ -89,7 +89,7 @@
       const byDate = {}, all = new Map();
       let last = tkey > SEASON_END ? tkey : SEASON_END; // 방학이 지나도 이번 달은 보이게
       for (const i of items) {
-        const ss = sessions(i, first);
+        const ss = sessions(i, first).filter(s => !Plan.skipped(s.date, i.id));
         all.set(i, ss);
         for (const s of ss) (byDate[s.date] = byDate[s.date] || []).push({ i, s });
         if (ss.length && ss[ss.length - 1].date > last) last = ss[ss.length - 1].date;

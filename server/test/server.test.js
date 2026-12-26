@@ -279,6 +279,8 @@ test('계획 지키기: 예전 계획이나 계획 없는 앱이 저장해도 �
   assert.deepEqual(keepPlan(old, { ...old, dn: {} }).dn, {}); // 체크를 푼 것은 그대로 저장
   assert.equal(keepPlan(old, { ...old, pl: { ...pl, t: 200 } }).pl.t, 200);
   assert.deepEqual(keepPlan(null, DATA), DATA);
+  const { off, ...less } = pl;
+  assert.deepEqual(keepPlan(old, { ...old, pl: less }).pl, pl); // 같은 t 면 서버 것을 지킴
 });
 test('공개 목록에는 계획만 나가고 체크 기록과 안내는 나가지 않음', () => {
   const c = cleanPublic({ state: { ...PLAN, dn: { '2027-01-04|u1': 1 }, pl: { ...PLAN.pl, msg: '밀린 것' } } }).state;
@@ -316,4 +318,12 @@ test('매주 할 일(every): 이름과 상관없이 기간 안에서 매주 알�
   const moved = { ...s, pl: { ...s.pl, extra: [{ id: 'ux-1', date: '2026-12-29', a: '10:00', b: '11:00', s: 'sci', d: 'PULSE DAY 1', x: '', of: '2026-12-28|u1' }] } };
   assert.deepEqual(reminders(moved, '2026-12-28'), []);
   assert.deepEqual(reminders(moved, '2026-12-29').map(x => x.title), ['10:00 PULSE DAY 1', '오늘 체크 안 한 것 1개']);
+});
+test('그날만 빼기(skip)와 특이사항(nt): 뺀 날은 알리지 않고, 특이사항은 공개되지 않고 예전 앱이 저장해도 남음', () => {
+  const s = { on: { u1: true }, cu: [{ id: 'u1', s: 'soc', d: '임정환 숙제', note: '', a: '13:00', b: '13:40', days: ['월'] }], pl: { t: 1, every: ['u1'], from: '2026-12-27', to: '2027-02-28', skip: { '2026-12-28|u1': '수업 못 들음' } }, nt: { x: '목요일 빠짐', t: 5 } };
+  assert.deepEqual(reminders(s, '2026-12-28'), []);
+  assert.equal(reminders(s, '2027-01-04').length, 2);
+  assert.equal('nt' in cleanPublic({ state: s }).state, false);
+  const { nt, ...bare } = s;
+  assert.deepEqual(keepPlan(s, bare).nt, nt);
 });

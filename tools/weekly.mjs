@@ -19,7 +19,7 @@ const itemsOf = s => s.cu.map(c => ({ ...c, custom: 1 })).concat([...COURSES, ..
 
 // 그날 실제로 자리를 차지하는 것: 매주 일정 + 계획 + 보충 (테두리 일정은 빼고)
 export function busy(items, pl, date) {
-  const wd = Plan.wd(date), fixed = items.filter(i => !i.id.startsWith('uf-') && i.days.includes(wd) && !(i.sd > date) || (pl.days[i.id] || {})[date]);
+  const wd = Plan.wd(date), fixed = items.filter(i => !Plan.skipped(date, i.id, pl) && !i.id.startsWith('uf-') && i.days.includes(wd) && !(i.sd > date) || (pl.days[i.id] || {})[date]);
   return fixed.map(i => ({ id: i.id, a: i.a, b: i.b, d: i.d, x: (pl.days[i.id] || {})[date] || pl.off[date] || i.note || '' }))
     .concat(pl.extra.filter(x => x.date === date)).sort((p, q) => p.a.localeCompare(q.a));
 }
@@ -34,14 +34,15 @@ if (cmd) {
   if (!pl) throw new Error('이 시간표에는 날짜별 계획이 없어요.');
   if (cmd === 'pl') console.log(JSON.stringify(pl, null, 1));
   else if (cmd === 'show') {
+    if (s.nt && s.nt.x) console.log(`특이사항 (${pl.nt >= s.nt.t ? '이미 반영함' : '새로 씀, 아직 반영 안 함'}, 적은 때 ${new Date(s.nt.t + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ')}, nt=${s.nt.t}):\n<<<\n${s.nt.x}\n>>>\n`);
     const day = arg || today, wk = [6, 5, 4, 3, 2, 1, 0].map(n => shift(day, -n));
     for (const d of wk) for (const t of Plan.todo(items, d, pl)) console.log(dn[d + '|' + t.id] ? '했음  ' : t.mv ? '옮김  ' : '안 함 ', d, Plan.wd(d), t.a + '–' + t.b, t.id, t.d, '|', t.x);
     console.log('\n앞으로 8일');
-    for (const d of [0, 1, 2, 3, 4, 5, 6, 7].map(n => shift(day, n))) { console.log(d, Plan.wd(d), pl.off[d] || ''); for (const t of busy(items, pl, d)) console.log('   ', t.a + '–' + t.b, t.id, t.d, '|', t.x); }
+    for (const d of [0, 1, 2, 3, 4, 5, 6, 7].map(n => shift(day, n))) { const no = Object.entries(pl.skip).filter(([k]) => k.startsWith(d)).map(([k, v]) => `${(items.find(i => i.id === k.slice(11)) || {}).d} 뺌(${v})`); console.log(d, Plan.wd(d), [pl.off[d], ...no].filter(Boolean).join(', ')); for (const t of busy(items, pl, d)) console.log('   ', t.a + '–' + t.b, t.id, t.d, '|', t.x); }
   } else if (cmd === 'save') {
     const next = Plan.clean(JSON.parse(fs.readFileSync(arg, 'utf8')));
     if (!next || !Object.keys(next.days).length && !next.every.length) throw new Error('계획이 비어 있어요.');
-    const ids = new Set(s.cu.map(c => c.id)), bad = Object.keys(next.days).filter(k => !ids.has(k));
+    const ids = new Set(s.cu.map(c => c.id)), bad = Object.keys(next.days).filter(k => !ids.has(k)).concat(Object.keys(next.skip).map(k => k.slice(11)).filter(k => !s.on[k]));
     if (bad.length) throw new Error('없는 일정 id: ' + bad);
     const past = d => d < today, keep = o => JSON.stringify(Object.entries(o).filter(([d]) => past(d)).sort());
     for (const k in pl.days) if (keep(pl.days[k]) !== keep(next.days[k] || {})) throw new Error('지난 날짜의 계획이 바뀌었어요: ' + k);

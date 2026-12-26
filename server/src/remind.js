@@ -9,8 +9,10 @@ const DAY_CHECK = '22:50', WEEK_CHECK = '18:30', DAILY_CHECK = '22:30'; // 조�
 // 저장할 때 더 새로운 계획을 남김: 계획을 모르는 예전 앱이나 아직 새 계획을 못 받은 기기가 저장해도 조정한 계획이 지워지지 않게
 export function keepPlan(old, data) {
   const o = old && Plan.clean(old.pl), n = data && Plan.clean(data.pl);
-  const out = o && (!n || n.t < o.t) ? { ...data, pl: old.pl } : data;
-  return o && old.dn && !out.dn ? { ...out, dn: old.dn } : out; // 체크를 모르는 예전 앱이 저장해도 체크는 남김
+  // 앱은 계획을 고치지 않으므로 t 가 더 큰 것(조정 도구가 저장한 것)만 받음. 새 항목을 모르는 예전 앱이 같은 t 로 보내도 안 지워짐
+  const out = o && (!n || n.t <= o.t) ? { ...data, pl: old.pl } : data;
+  // 체크나 특이사항을 모르는 예전 앱이 저장해도 남김
+  return o ? { ...out, ...(old.dn && !out.dn ? { dn: old.dn } : {}), ...(old.nt && !out.nt ? { nt: old.nt } : {}) } : out;
 }
 
 const parts = s => ({ pl: Plan.clean(s && s.pl), dn: (s && s.dn) || {}, items: ((s && Array.isArray(s.cu) && s.cu) || []).filter(c => c && Array.isArray(c.days) && typeof c.d === 'string' && /^\d\d:\d\d$/.test(c.a) && (!s.on || s.on[c.id])).map(c => ({ ...c, custom: 1 })) });
