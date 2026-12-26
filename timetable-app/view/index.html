@@ -61,16 +61,10 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 .key.w{border-style:dashed}.key.c{border-style:dotted}
 
 .scroll{overflow-x:auto;padding-bottom:6px}
-.grid{display:grid;grid-template-columns:42px repeat(7,minmax(112px,1fr));gap:4px}
-.gh{font-size:11.5px;font-weight:700;color:var(--fg);text-align:center;display:flex;flex-direction:column;justify-content:center;
-  position:sticky;left:0;z-index:1;background:var(--bg)}
-.gh small{display:block;font-weight:400;font-size:9.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .day{display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;background:var(--sunken);border-radius:6px;padding:5px 0}
 .day.we{color:var(--warn)}
 .hint{font-size:11.5px;color:var(--muted);margin:0}
 .empty{grid-column:1/-1;text-align:center;color:var(--muted);font-size:12.5px;padding:14px 0}
-.cell{background:var(--surface);border:1px solid var(--line);border-radius:6px;min-height:54px;padding:4px;display:flex;flex-direction:column;gap:4px;min-width:0}
-.cell.clash{border-color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)}
 
 .chip{--h:var(--his);font:inherit;color:var(--fg);text-align:left;width:100%;cursor:pointer;
   background:color-mix(in oklab,var(--h) 13%,var(--surface));border:1.5px solid var(--h);border-radius:5px;
@@ -141,10 +135,6 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 .modal .mb{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .modal .mb button{font:inherit;font-size:13px;font-weight:600;cursor:pointer;border-radius:999px;padding:8px 16px;border:1.5px solid #fff;background:transparent;color:#fff}
 .modal .mb button.pri{background:#fff;color:#0b1a38}
-.cell{cursor:pointer}
-.cell:hover{border-color:var(--muted)}
-.addrow{flex:none;height:14px;line-height:14px;text-align:center;font-size:13px;color:var(--line)}
-.cell.vac::after{content:'+';margin:auto;color:var(--line);font-size:22px;line-height:1}
 .cform{background:var(--surface);color:var(--fg);border-radius:12px;padding:16px;width:min(420px,100%);display:flex;flex-direction:column;gap:10px;margin:auto 0}
 .cform h3{margin:0;font-size:16px}
 .cform label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);min-width:0}
@@ -184,7 +174,6 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 .person span{font-size:12px;color:var(--muted)}
 .back{font:inherit;font-size:13px;font-weight:600;cursor:pointer;background:transparent;border:0;color:var(--math);padding:0;align-self:flex-start}
 .chip{cursor:default}
-.cell.vac::after{content:none}
 .vlist{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;background:var(--surface);overflow:hidden}
 .vrow{padding:9px 12px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
 .vrow:first-child{border-top:0}
@@ -216,7 +205,7 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
     <h2 id="pname"></h2>
     <div class="stats" id="pstats"></div>
     <div class="legend" id="legend"></div>
-    <div class="scroll"><div class="grid" id="grid"></div></div>
+    <div class="scroll"><div class="wk" id="grid"></div></div>
     <p class="hint">표는 옆으로 밀어서 볼 수 있어요. 보기 전용이라 누르거나 고칠 수 없어요.</p>
     <h2>월별 시간표</h2>
     <div id="month"></div>
@@ -227,6 +216,7 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 
 <script src="../courses.js?v=__BUILD__"></script>
 <script src="../month.js?v=__BUILD__"></script>
+<script src="../week.js?v=__BUILD__"></script>
 <script>
 const API='https://timetable-server.ssea3030g.workers.dev';
 const DAYS=['월','화','수','목','금','토','일'];
@@ -235,10 +225,9 @@ const BY=Object.fromEntries(ITEMS.map(i=>[i.id,i]));
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const mins=s=>{const [h,m]=s.split(':').map(Number);return h*60+m};
-const band=i=>mins(i.a)<780?0:mins(i.a)<1080?1:2;
 const tname=i=>i.custom||!i.t?'':i.t.split(/[+·]/).map(x=>x+'T').join('+');
 const stLabel=it=>it.st==='ok'?'신청완료':it.st==='w'?(it.q?'대기 '+it.q:'신청중(대기 포함)'):it.closed?'미신청 · 마감':'미신청';
-const BL=[['오전','~13시 전'],['오후','13–18시'],['저녁','18시~']];
+const isFrame=WeekCal.isFrame;
 const ago=t=>{const m=Math.max(0,Math.round((Date.now()-t)/60000));return m<1?'방금':m<60?m+'분 전':m<1440?Math.round(m/60)+'시간 전':Math.round(m/1440)+'일 전'};
 let PEOPLE=[];
 const MCAL=MonthCal($('month'),{label:i=>i.custom?i.d:i.t?tname(i):(i.ac||i.d),sub:i=>i.custom?(i.note||''):i.d});
@@ -262,19 +251,11 @@ function renderPerson(p){
   const items=itemsFor(p.state),real=items.filter(i=>!i.custom),wk=real.filter(i=>!i.per);
   const hrs=wk.reduce((s,i)=>s+(mins(i.b)-mins(i.a))*i.days.length,0)/60;
   $('pname').textContent=p.name;
-  $('pstats').innerHTML=`<span><b>${real.length}</b> 담은 수업</span><span><b>${hrs%1?hrs.toFixed(1):hrs}</b> 시간/주</span>`+(items.length>real.length?`<span><b>${items.length-real.length}</b> 내 일정</span>`:'')+`<span>${ago(p.t)} 갱신</span>`+(missing?`<span>아직 이 화면에 없는 수업 ${missing}개 (잠시 뒤 새로고침)</span>`:'');
+  $('pstats').innerHTML=`<span><b>${real.length}</b> 담은 수업</span><span><b>${hrs%1?hrs.toFixed(1):hrs}</b> 시간/주</span>`+(items.some(i=>i.custom&&!isFrame(i))?`<span><b>${items.filter(i=>i.custom&&!isFrame(i)).length}</b> 내 일정</span>`:'')+`<span>${ago(p.t)} 갱신</span>`+(missing?`<span>아직 이 화면에 없는 수업 ${missing}개 (잠시 뒤 새로고침)</span>`:'');
   $('legend').innerHTML=Object.entries(SUBJ).map(([k,v])=>`<span class="s-${k}"><i class="dot"></i>${v}</span>`).join('')+`<span><i class="key"></i>확정</span><span><i class="key w"></i>신청중·대기</span><span><i class="key c"></i>미신청</span>`;
-  let g='<div></div>'+DAYS.map((d,di)=>`<div class="day${di>4?' we':''}">${d}</div>`).join('');
-  for(let b=0;b<3;b++){
-    g+=`<div class="gh">${BL[b][0]}<small>${BL[b][1]}</small></div>`;
-    DAYS.forEach(d=>{
-      const its=items.filter(i=>!i.ws&&i.days.includes(d)&&band(i)===b).sort((m,n)=>mins(m.a)-mins(n.a));
-      g+=`<div class="cell${its.length?'':' vac'}" style="cursor:default">`+its.map(i=>
-        `<div class="chip s-${i.s} ${i.st==='ok'||i.custom?'':i.st}" style="flex:${Math.max(1,mins(i.b)-mins(i.a))} 1 auto"><span class="tm">${i.a}–${i.b}${i.ac?' · '+esc(i.ac):''}</span><span class="t">${esc(i.custom?i.d:tname(i))}</span><span class="d">${esc(i.custom?(i.note||''):i.d+(i.n?` (${esc(i.n)}회)`:''))}</span>${i.custom?'':`<span class="st">${stLabel(i)}</span>`}</div>`).join('')+`</div>`;
-    });
-  }
-  $('grid').innerHTML=g;
-  MCAL.draw(items);
+  $('grid').innerHTML=WeekCal(items).html((i,d,pos)=>
+    `<div class="chip s-${i.s} ${i.st==='ok'||i.custom?'':i.st}" style="${pos}"><span class="tm">${i.a}–${i.b}${i.ac?' · '+esc(i.ac):''}</span><span class="t">${esc(i.custom?i.d:tname(i))}</span><span class="d">${esc(i.custom?(i.note||''):i.d+(i.n?` (${esc(i.n)}회)`:''))}</span>${i.custom?'':`<span class="st">${stLabel(i)}</span>`}</div>`);
+  MCAL.draw(items.filter(i=>!isFrame(i)));
   const sorted=real.slice().sort((m,n)=>Math.min(...m.days.map(d=>DAYS.indexOf(d)))-Math.min(...n.days.map(d=>DAYS.indexOf(d)))||mins(m.a)-mins(n.a));
   $('plist').innerHTML=sorted.length?sorted.map(i=>`<div class="vrow s-${i.s}"><b>${esc(tname(i)||i.ac||'')}</b><span>${esc(i.d)}${i.n?` (${esc(i.n)}회)`:''}</span><span class="when">${i.days.length===7?'매일':i.days.join('·')} ${i.a}–${i.b}${i.ac?' · '+esc(i.ac):''}</span><span class="pill">${stLabel(i)}</span></div>`).join(''):'<div class="none">담은 수업이 없어요.</div>';
 }
