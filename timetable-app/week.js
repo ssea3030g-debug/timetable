@@ -62,7 +62,7 @@ button.flab{cursor:pointer}`;
   // 윈터스쿨(ws)은 하루 종일이라 주간 표에서 뺌
   function WeekCal(items) {
     const all = items.filter(i => !i.ws);
-    const h0 = Math.floor(Math.min(540, ...all.map(i => mins(i.a))) / 60), h1 = Math.ceil(Math.max(1320, ...all.map(i => mins(i.b))) / 60);
+    const h0 = Math.floor(Math.min(600, ...all.map(i => mins(i.a))) / 60), h1 = Math.ceil(Math.max(1320, ...all.map(i => mins(i.b))) / 60);
     const days = DAYS.map(d => {
       const on = all.filter(i => i.days.includes(d));
       return { d, chips: lanes(on.filter(i => !isFrame(i))), frames: on.filter(isFrame).map(i => ({ i, a: mins(i.a), b: mins(i.b) })) };
