@@ -1,7 +1,7 @@
 // 날짜별 계획(인강·숙제)과 '오늘 할 일'. 시간표 앱, 모두의 시간표, 서버(알림)가 같이 씀.
 // 계획은 코드로 저장된 시간표 데이터의 pl 에 들어 있음:
 //   { t: 고친 시각, msg: 이번 조정 안내, off: {날짜: 쉬는 이유}, days: {일정 id: {날짜: 할 내용}}, months: {일정 id: {'2027-03': 그 달 한 줄}},
-//     every: [매주 할 일로 체크할 일정 id], from·to: 할 일을 보여 줄 첫날과 끝날(없으면 days 의 첫날~끝날),
+//     every: [매주 할 일로 체크할 일정 id](days 에 그날 글이 있으면 메모 대신 보여 줌), from·to: 할 일을 보여 줄 첫날과 끝날(없으면 days 의 첫날~끝날),
 //     extra: [{id:'ux-…', date, a, b, s, d, x, of}] 그날 한 번만 있는 보충 일정. of 는 원래 못 한 할 일 '날짜|일정 id' }
 //   skip: {'날짜|일정 id': 이유} 그날만 빼는 일정(학원 수업도 됨), nt: 마지막으로 반영한 특이사항(nt.t)의 시각도 pl 에 있음
 // 특이사항은 nt: {x: 적은 글, t: 적은 시각}. 조정할 때(tools/weekly.mjs) 읽음. 했는지 체크는 dn: {'날짜|일정 id': 1}. 계획이 없는 시간표에서는 아무것도 바뀌지 않음.
@@ -75,7 +75,7 @@
         const p = of(i);
         if (!p) { const days = i.days.filter(d => !skipped(dates[d], i.id)); return days.length === i.days.length ? [i] : days.length ? [{ ...i, days }] : []; }
         return DAYS.filter(d => !skipped(dates[d], i.id) && (p.days[dates[d]] || (!i.extra && i.days.includes(d))))
-          .map(d => ({ ...i, days: [d], note: [p.days[dates[d]] || p.off[dates[d]], i.note].filter(Boolean).join(' · ') }));
+          .map(d => ({ ...i, days: [d], note: (PL.every.includes(i.id) && p.days[dates[d]]) || [p.days[dates[d]] || p.off[dates[d]], i.note].filter(Boolean).join(' · ') }));
       }),
       dates, label: PL && PL.every.length ? '' : `${key(m) === key(mon) ? '이번 주' : '다음 강의 주'} (${md(m)}~${md(add(m, 6))}) 인강`
     };
