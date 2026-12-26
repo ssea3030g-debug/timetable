@@ -129,6 +129,16 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 .syncbox details{font-size:12.5px;color:var(--muted)}
 .syncbox summary{cursor:pointer;font-weight:600;color:var(--fg)}
 .syncbox ol{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:3px}
+.td{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;line-height:1.4;padding:7px 10px;border:1px solid var(--line);border-left:3px solid var(--h);border-radius:8px;cursor:pointer;word-break:keep-all;overflow-wrap:anywhere}
+.td input{width:19px;height:19px;margin:0;flex:none;accent-color:var(--h)}
+.td .tm{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.td b{color:var(--h)}
+.td.done{opacity:.55}.td.done .tx{text-decoration:line-through}
+.chip.done{opacity:.55}
+.tdd{margin:8px 0 4px}.syncbox details .td{color:var(--fg);margin-bottom:6px}
+.tdb{display:flex;gap:10px;align-items:center}.tdb .tab{flex:none}.tdb .note{word-break:keep-all}
+.pmsg{margin:0;font-size:13px;line-height:1.45}
+#todo h2 small{font-size:12.5px;font-weight:400;color:var(--muted)}
 .syncbox .bad{color:var(--warn);font-size:12.5px;font-weight:600}
 .shbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .shbar .hint{flex:1;min-width:160px}
@@ -202,6 +212,8 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
     <div id="conflicts"></div>
     <div id="wsbox"></div>
   </section>
+
+  <section id="todo" class="syncbox" hidden></section>
 
   <section>
     <div class="legend" id="legend"></div>
@@ -377,6 +389,29 @@ function clashes(){
 }
 const $=id=>document.getElementById(id);
 
+/* ---- 오늘 할 일과 했는지 체크: 날짜별 계획(plan.js 의 pl)이 있는 시간표에서만 보임 ---- */
+const PLKEY='winter-tt-plan-v1',DNKEY='winter-tt-done-v1',PUSHKEY='winter-tt-push-v1';
+const pushHere=()=>{try{return localStorage.getItem(PUSHKEY)==='1'}catch(e){return false}};
+let DONE={};
+function setPlan(pl){Plan.set(pl);try{localStorage.setItem(PLKEY,JSON.stringify(Plan.get()))}catch(e){}}
+function setDone(o){DONE={};Object.keys(o&&typeof o==='object'?o:{}).forEach(k=>{if(o[k]&&/^\d{4}-\d\d-\d\d\|[\w-]{1,24}$/.test(k))DONE[k]=1});try{localStorage.setItem(DNKEY,JSON.stringify(DONE))}catch(e){}}
+try{Plan.set(JSON.parse(localStorage.getItem(PLKEY)||'null'));setDone(JSON.parse(localStorage.getItem(DNKEY)||'null'))}catch(e){}
+let pushMsg='';
+function renderTodo(){
+  const el=$('todo'),pl=Plan.get(),sp=pl&&Plan.span(pl);el.hidden=!sp;if(!sp)return;
+  const act=ITEMS.filter(i=>on[i.id]),today=Plan.key(new Date()),dlabel=d=>md(d)+'('+Plan.wd(d)+')';
+  const row=(d,t)=>`<label class="td s-${esc(t.s)}${DONE[d+'|'+t.id]?' done':''}"><input type="checkbox" data-dn="${d}|${esc(t.id)}"${DONE[d+'|'+t.id]?' checked':''}><span><span class="tm">${t.a}–${t.b}</span> <b>${esc(t.d)}</b>${t.x?`<br><span class="tx">${esc(t.x)}</span>`:''}</span></label>`;
+  const now=Plan.todo(act,today,pl),past=Plan.weekOf(today).filter(d=>d<today).map(d=>[d,Plan.todo(act,d,pl)]).filter(([,l])=>l.length);
+  const left=past.reduce((n,[d,l])=>n+l.filter(t=>!DONE[d+'|'+t.id]).length,0),open=el.querySelector('details');
+  const can='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window,isOn=pushHere();
+  el.innerHTML=`<h2>오늘 할 일 <small>${dlabel(today)}${now.length?` · ${now.filter(t=>DONE[today+'|'+t.id]).length}/${now.length} 했어요`:''}</small></h2>`+
+    (pl.msg&&Date.now()-pl.t<8*864e5?`<p class="pmsg">${esc(pl.msg)}</p>`:'')+
+    (now.length?now.map(t=>row(today,t)).join(''):`<p class="note">${today<sp[0]?`${dlabel(sp[0])}부터 할 일이 여기에 떠요.`:'오늘은 할 일이 없어요.'}</p>`)+
+    (past.length?`<details${(open?open.open:left)?' open':''}><summary>이번 주 지난 요일 · ${left?`남은 것 ${left}개`:'다 했어요'}</summary>${past.map(([d,l])=>`<p class="note tdd">${dlabel(d)}</p>`+l.map(t=>row(d,t)).join('')).join('')}</details>`:'')+
+    `<div class="tdb"><button type="button" class="tab" id="push-btn">${isOn?'알림 끄기':'알림 켜기'}</button><span class="note">${esc(pushMsg||(isOn?'이 기기에서 할 일 시작 시각과 밤 10시 50분(토요일은 저녁 6시 반)에 알려 줘요.':can?'할 일 시작 시각에 이 기기로 알려 줘요.':'이 브라우저에서는 알림을 켤 수 없어요. 아이폰은 홈 화면에 추가한 앱에서 켤 수 있어요.'))}</span></div>`;
+}
+document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.dn;if(!k)return;if(e.target.checked)DONE[k]=1;else delete DONE[k];setDone(DONE);touch();render();const b=document.querySelector(`[data-dn="${k}"]`);if(b)b.focus({preventScroll:true})});
+
 function renderTop(cl){
   const bad=new Set();cl.forEach(c=>{bad.add(c.p.id+c.d);bad.add(c.q.id+c.d)});
   const act=ITEMS.filter(i=>on[i.id]),wk=act.filter(i=>!i.per&&!i.custom);
@@ -397,8 +432,9 @@ function renderTop(cl){
     `<span><i class="key"></i>확정</span><span><i class="key w"></i>신청중·대기</span><span><i class="key c"></i>미신청</span>`;
   const pw=Plan.week(act);$('wkplan').textContent=pw.label;
   WeekCal(pw.items).draw($('grid'),(i,d,pos)=>{
-    const x=bad.has(i.id+d),ft=[i.per?esc(i.per):'',i.fee!=null?'비용 '+money(i.fee):'',i.custom?'':stLabel(i)].filter(Boolean).map(t=>`<span class="st">${t}</span>`).join('')+(x?'<span class="st x">겹침</span>':'');
-    return `<button type="button" class="chip s-${i.s} ${i.st==='ok'||i.custom?'':i.st}${CAND[i.id]&&!i.custom?' cand':''}${x?' clash':''}" style="${pos}" data-${i.custom?'cu':'id'}="${i.id}" title="${i.custom?'눌러서 고치기·지우기':'누르면 시간표에서 뺍니다'}">`+
+    const dn=!!DONE[(pw.dates||{})[d]+'|'+i.id];
+    const x=bad.has(i.id+d),ft=[dn?'✓ 했어요':'',i.per?esc(i.per):'',i.fee!=null?'비용 '+money(i.fee):'',i.custom?'':stLabel(i)].filter(Boolean).map(t=>`<span class="st">${t}</span>`).join('')+(x?'<span class="st x">겹침</span>':'');
+    return `<button type="button" class="chip s-${i.s} ${i.st==='ok'||i.custom?'':i.st}${CAND[i.id]&&!i.custom?' cand':''}${x?' clash':''}${dn?' done':''}" style="${pos}" data-${i.extra?'ux':i.custom?'cu':'id'}="${i.id}" title="${i.extra?'이번 주만 있는 보충':i.custom?'눌러서 고치기·지우기':'누르면 시간표에서 뺍니다'}">`+
       `<span class="tm">${i.a}–${i.b}</span><span class="t">${CAND[i.id]&&!i.custom?'★ ':''}${esc(i.custom?i.d:tname(i))}${i.ac?` <small>${esc(i.ac)}</small>`:''}</span><span class="d">${esc(i.custom?(i.note||''):i.d+(i.n?` (${i.n}회)`:''))}</span>`+
       (ft?`<span class="ft">${ft}</span>`:'')+'</button>';
   },true);
@@ -452,7 +488,7 @@ function renderList(cl,bad){
       `<button type="button" data-id="${i.id}" aria-pressed="${on[i.id]}">${on[i.id]?'✓ 담음':'+ 추가'}</button></div>`).join('')}).join('');
 }
 const MCAL=MonthCal($('month'),{label:i=>i.custom?i.d:i.t?tname(i):(i.ac||i.d),sub:i=>i.custom?(i.note||''):i.d,cls:i=>CAND[i.id]&&!i.custom?'cand':'',footer:monthFees});
-function render(){const cl=clashes();const bad=renderTop(cl);renderWs();renderControls();renderList(cl,bad);MCAL.draw(ITEMS.filter(i=>on[i.id]&&!isFrame(i)))}
+function render(){const cl=clashes();const bad=renderTop(cl);renderTodo();renderWs();renderControls();renderList(cl,bad);MCAL.draw(Plan.items(ITEMS.filter(i=>on[i.id]&&!isFrame(i))))}
 // 앱을 켜 둔 채 날짜가 바뀌면 그 주의 인강으로 다시 그림
 let drawnDay=new Date().toDateString();
 document.addEventListener('visibilitychange',()=>{const d=new Date().toDateString();if(!document.hidden&&d!==drawnDay){drawnDay=d;render()}});
@@ -464,6 +500,7 @@ document.addEventListener('click',e=>{
   const fe=e.target.closest('[data-fee]');if(fe){openFee(fe.dataset.fee);return}
   const cd=e.target.closest('[data-cand]');if(cd){const k=cd.dataset.cand;if(CAND[k])delete CAND[k];else CAND[k]=true;saveCand();render();return}
   const ue=e.target.closest('[data-uedit]');if(ue){openUC({id:ue.dataset.uedit});return}
+  if(e.target.closest('[data-ux]'))return; // 보충 일정은 계획에서 온 것이라 여기서 고치지 않음
   const cu=e.target.closest('[data-cu]');if(cu){openCust({id:cu.dataset.cu});return}
   const col=e.target.closest('.col[data-day]');if(col){openCust({day:col.dataset.day,h:Math.min(22,$('grid').wkHour(e.clientY))});return}
   const t=e.target.closest('[data-mode]');if(t){F.mode=t.dataset.mode;saveF();renderListOnly();return}
@@ -718,10 +755,38 @@ const token=()=>lget(TKEY)||'';
 const SRVKEY='winter-tt-server';
 function srv(){try{const o=JSON.parse(lget(SRVKEY)||'null');return o&&o.url&&o.pass?o:null}catch(e){return null}}
 const connected=()=>!!(srv()||token());
+
+/* 할 일 알림: 이 기기의 푸시 구독을 서버의 내 코드 칸에 맡김 (보내는 쪽은 server/src) */
+const pushCall=(method,body)=>{const sv=srv();return fetch(sv.url+'/push',{method,headers:{'X-App-Key':encodeURIComponent(sv.pass.normalize('NFC').trim()),'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>{if(!r.ok)throw new Error('서버 응답 '+r.status)})};
+async function pushOn(hello){
+  const reg=await navigator.serviceWorker.ready;
+  let s=await reg.pushManager.getSubscription();
+  if(!s){
+    const {key}=await (await fetch(srv().url+'/push/key')).json();
+    s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))});
+  }
+  await pushCall('PUT',{...s.toJSON(),hello});lset(PUSHKEY,'1');
+}
+async function pushOff(){
+  try{localStorage.removeItem(PUSHKEY)}catch(e){}
+  const reg=await navigator.serviceWorker.ready,s=await reg.pushManager.getSubscription();
+  if(s){if(srv())await pushCall('DELETE',{endpoint:s.endpoint}).catch(()=>{});await s.unsubscribe()}
+}
+document.addEventListener('click',async e=>{
+  if(!e.target.closest('#push-btn'))return;
+  try{
+    if(pushHere()){pushMsg='';await pushOff()}
+    else if(!('PushManager' in window)||!('Notification' in window))pushMsg='이 브라우저에서는 알림을 켤 수 없어요. 아이폰은 홈 화면에 추가한 앱에서 켤 수 있어요.';
+    else if(!srv())pushMsg='먼저 아래 기기 간 동기화에 내 코드를 적어 주세요.';
+    else if(await Notification.requestPermission()!=='granted')pushMsg='알림이 막혀 있어요. 휴대폰 설정에서 이 앱의 알림을 허용한 뒤 다시 눌러 주세요.';
+    else{pushMsg='켜는 중…';renderTodo();await pushOn(true);pushMsg=''}
+  }catch(err){pushMsg='알림을 켜지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.'}
+  renderTodo();
+});
 const nowTime=()=>new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
 const localT=()=>+lget(MKEY)||0;
 function touch(){if(!SYNC)return;lset(MKEY,String(Date.now()));clearTimeout(timer);if(connected())timer=setTimeout(push,1500)}
-const snap=()=>JSON.stringify({v:1,t:localT(),on:Object.fromEntries(Object.entries(on).filter(([,v])=>v)),ov:OV,cu:CUSTOM,uc:UC,cd:candList(),ws:WSOPT});
+const snap=()=>JSON.stringify({v:1,t:localT(),on:Object.fromEntries(Object.entries(on).filter(([,v])=>v)),ov:OV,cu:CUSTOM,uc:UC,cd:candList(),ws:WSOPT,...(Plan.get()?{pl:Plan.get(),dn:DONE}:{})});
 const b64e=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,'')),c=>c.charCodeAt(0)));
 const API=()=>`https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${SYNC.path}`;
@@ -735,6 +800,7 @@ function paintSync(){
   setMsg(syncMsg||(sv?'내 코드로 서버에 저장 중 · 담은 수업, 신청 상태, 내 일정을 바꾸면 자동으로 저장돼요.':on_?'GitHub에 연결됨 · 바꾸면 자동으로 저장돼요.':'연결하지 않았어요. 내 코드를 적으면 이 기기의 내용이 서버에 저장되고, 같은 코드를 적은 다른 기기에서도 볼 수 있어요.'));
 }
 function adopt(r){
+  setPlan(r.pl);setDone(r.dn);
   if(Array.isArray(r.uc)){
     UC.forEach(c=>{const k=ITEMS.indexOf(c);if(k>=0)ITEMS.splice(k,1)});
     UC=r.uc.map(cleanUC).filter(Boolean);
@@ -805,20 +871,24 @@ async function push(retry){
 }
 async function syncNow(){
   try{
-    const r=await pull();
+    const r=await pull(),np=r&&Plan.clean(r.pl);
+    // 이 기기에서 바꾼 것이 더 최근이어도, 새로 조정된 계획은 받음
+    if(np&&np.t>((Plan.get()||{}).t||0)&&!(r.t>localT())){setPlan(np);render()}
     if(r&&r.t>localT()){adopt(r);syncMsg=connected()?'연결됨 · 다른 기기의 내용을 불러왔어요.':'저장된 내용을 불러왔어요(보기 전용).'}
     else if(connected()&&(r===null?localT()>0:localT()>r.t)){await push();return}
     paintSync();
   }catch(e){syncMsg=(e&&e.message&&!/fetch/i.test(e.message))?e.message:'불러오지 못했어요. 인터넷과 서버 주소를 확인하세요.';setMsg(syncMsg,true)}
 }
 if(SYNC){
+  // 구독 주소는 가끔 바뀌어서 열 때마다 서버에 다시 알려 줌
+  if(srv()&&pushHere()&&'Notification' in window&&Notification.permission==='granted')pushOn(false).catch(()=>{});
   $('sync').hidden=false;if(SYNC.server)$('sync-url').hidden=true;paintSync();syncNow();
   // 다시 열 때마다 다른 기기의 내용을 확인 (너무 자주 묻지 않게 20초 간격)
   let lastSync=Date.now();
   const resync=()=>{if(document.hidden||Date.now()-lastSync<20000)return;lastSync=Date.now();syncNow()};
   document.addEventListener('visibilitychange',resync);
   window.addEventListener('online',()=>{lastSync=0;resync()});
-  $('sync-off').addEventListener('click',()=>{try{localStorage.removeItem(TKEY);localStorage.removeItem(SRVKEY)}catch(e){}sha=null;syncMsg='';paintSync()});
+  $('sync-off').addEventListener('click',async()=>{if(pushHere())await pushOff().catch(()=>{});renderTodo();try{localStorage.removeItem(TKEY);localStorage.removeItem(SRVKEY)}catch(e){}sha=null;syncMsg='';paintSync()});
   // 서버에서 삭제: 이 코드로 저장된 시간표를 서버와 '모두의 시간표'에서 지우고 이 기기 연결도 끊음 (이 기기 안의 내용은 그대로)
   $('sync-del').addEventListener('click',async()=>{
     const sv=srv();if(!sv)return;

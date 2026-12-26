@@ -6,11 +6,15 @@
 //   GET /public       '모두의 시간표'에 공개된 사람 목록 (누구나, 읽기 전용)
 //   GET /public/<id>  공개된 시간표 하나 (누구나, 읽기 전용)
 //   POST /public/sync 저장 칸 id 목록({ids:[...]})을 받아 그 칸의 시간표를 공개 목록에 올림 (배포 때 예전 저장분까지 모두 올리는 용도)
+//   GET /push/key     알림 구독에 쓰는 서버 공개 열쇠
+//   PUT·DELETE /push  내 코드로 이 기기의 알림 켜기·끄기 (알림 시각은 src/remind.js, 보내기는 src/push.js)
 // 시간표를 저장하거나 불러올 때(GET/PUT /state) 서버가 '모두의 시간표' 목록에도 자동으로 올려 둠(앱 버전과 상관없이 모두).
-// 올라가는 것: 이름(= 그 사람의 코드), 담은 수업, 신청 상태, 직접 추가한 학원 수업, 내 일정(자습·메모 등). 후보 표시는 올라가지 않음.
+// 올라가는 것: 이름(= 그 사람의 코드), 담은 수업, 신청 상태, 직접 추가한 학원 수업, 내 일정(자습·메모 등). 날짜별 계획(pl). 후보 표시와 했는지 체크(dn)는 올라가지 않음.
 // 사용자마다 자기 "코드"(예: 0310손서영)를 앱에 적으면 그 코드의 SHA-256 값이 저장 칸 이름이 됨.
 // 코드 자체는 서버에 저장하지 않고, 같은 코드를 아는 사람만 같은 칸에 읽고 쓸 수 있음.
 // 일반 설정(wrangler.toml [vars]): ALLOWED_ORIGINS
+import '../../timetable-app/plan.js';
+import { okSub } from './push.js';
 export const MAX_BYTES = 300000;
 export const MIN_CODE = 4, MAX_CODE = 100;
 
@@ -61,7 +65,8 @@ export function cleanPublic(body) {
   const cu = (Array.isArray(s.cu) ? s.cu : []).slice(0, 100).filter(c => c && typeof c === 'object' && okTime(c.a) && okTime(c.b) && days(c.days).length).map(c => ({
     id: str(c.id, 24), s: str(c.s, 8), d: str(c.d, 30), note: str(c.note, 40), a: c.a, b: c.b, days: days(c.days)
   }));
-  return { name, state: { v: 1, on, ov, uc, cu } };
+  const pl = globalThis.Plan.clean(s.pl);
+  return { name, state: { v: 1, on, ov, uc, cu, ...(pl ? { pl: { ...pl, msg: '' } } : {}) } };
 }
 
 async function sha256hex(text) {
@@ -156,6 +161,11 @@ export async function handle(req, env) {
     return json({ ok: true, added }, 200, c.headers);
   }
 
+  if (url.pathname === '/push/key' && req.method === 'GET') {
+    const k = await (await reg().fetch('https://registry/vapid', { method: 'GET' })).json();
+    return json({ key: k.pub }, 200, c.headers);
+  }
+
   let code = req.headers.get('X-App-Key') || '';
   try { code = decodeURIComponent(code); } catch { /* 그대로 사용 */ } // 앱이 한글 코드를 인코딩해서 보냄
   code = code.normalize('NFC').trim();
@@ -165,6 +175,13 @@ export async function handle(req, env) {
   if (url.pathname === '/public' && req.method === 'DELETE') { // 관리용: 내 코드로 공개 목록에서 내 항목 지우기 (다시 저장하면 다시 올라감)
     const pid = await pubIdForCode(env, code);
     await reg().fetch('https://registry/del?id=' + pid, { method: 'DELETE' });
+    return json({ ok: true }, 200, c.headers);
+  }
+  if (url.pathname === '/push' && (req.method === 'PUT' || req.method === 'DELETE')) {
+    let s;
+    try { s = await req.json(); } catch { s = null; }
+    if (req.method === 'PUT' ? !okSub(s, env.PUSH_TEST_HOST) : !s || typeof s.endpoint !== 'string') return json({ error: '올바른 알림 구독이 아니에요.' }, 400, c.headers);
+    await env.STATE.get(env.STATE.idFromName(await slotName(code))).fetch('https://store/subs', { method: req.method, body: JSON.stringify(s) });
     return json({ ok: true }, 200, c.headers);
   }
   if (url.pathname !== '/state') return json({ error: '없는 주소예요.' }, 404, c.headers);
@@ -184,8 +201,8 @@ export async function handle(req, env) {
     let data;
     try { data = JSON.parse(body); } catch { return json({ error: 'JSON 형식이 아니에요.' }, 400, c.headers); }
     if (!data || typeof data !== 'object' || Array.isArray(data)) return json({ error: '올바른 시간표 데이터가 아니에요.' }, 400, c.headers);
-    await stub.fetch('https://store/state', { method: 'PUT', body: JSON.stringify(data) });
-    await mirror(env, await pubIdForCode(env, code), data, code);
+    const saved = await stub.fetch('https://store/state', { method: 'PUT', body: JSON.stringify(data) });
+    await mirror(env, await pubIdForCode(env, code), await saved.json(), code);
     return json({ ok: true }, 200, c.headers);
   }
   if (req.method === 'DELETE') {

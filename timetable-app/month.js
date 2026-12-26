@@ -50,7 +50,7 @@
 
   // 수업 하나의 실제 수업 날짜들: [{date:'2027-01-03', k:회차(없으면 0), n:전체 회차(없으면 0)}]
   function sessions(i, first) {
-    const plan = window.Plan && Plan.of(i);
+    const plan = Plan.of(i);
     if (plan) return Object.keys(plan.days).sort().map(date => ({ date, k: 0, n: 0, x: plan.days[date] }));
     const wd = new Set((i.days || []).map(d => WD[d]).filter(v => v != null));
     if (!wd.size) return [];
@@ -87,13 +87,13 @@
       const starts = real.map(i => okDate(i.sd) ? i.sd : null).filter(Boolean).sort();
       const first = parse((starts[0] || tkey).slice(0, 8) + '01');
       const byDate = {}, all = new Map();
-      let last = SEASON_END;
+      let last = tkey > SEASON_END ? tkey : SEASON_END; // 방학이 지나도 이번 달은 보이게
       for (const i of items) {
         const ss = sessions(i, first);
         all.set(i, ss);
         for (const s of ss) (byDate[s.date] = byDate[s.date] || []).push({ i, s });
         if (ss.length && ss[ss.length - 1].date > last) last = ss[ss.length - 1].date;
-        const pm = window.Plan && Plan.of(i) && Object.keys(Plan.of(i).months).sort().pop();
+        const pm = Plan.of(i) && Object.keys(Plan.of(i).months).sort().pop();
         if (pm && pm + '-01' > last) last = pm + '-01';
       }
       const months = [];
@@ -117,7 +117,7 @@
       }).join('');
       const pi = months.indexOf(ym);
       el.innerHTML = `<div class="mcal-bar"><button type="button" data-mv="-1"${pi <= 0 ? ' disabled' : ''} aria-label="이전 달">◀</button><b>${y}년 ${m}월</b><button type="button" data-mv="1"${pi >= months.length - 1 ? ' disabled' : ''} aria-label="다음 달">▶</button><span class="mcal-sum">이 달 수업 ${cnt}회 · ${Math.round(hrs * 10) / 10}시간</span></div>` +
-        items.map(i => { const p = window.Plan && Plan.of(i), t = p && p.months[ym]; return t ? `<p class="mcal-plan s-${esc(i.s)}"><b>${esc(opt.label ? opt.label(i) : i.d)}</b>${esc(t)}</p>` : ''; }).join('') +
+        items.map(i => { const p = Plan.of(i), t = p && p.months[ym]; return t ? `<p class="mcal-plan s-${esc(i.s)}"><b>${esc(opt.label ? opt.label(i) : i.d)}</b>${esc(t)}</p>` : ''; }).join('') +
         `<div class="scroll"><div class="mcal">${HEAD.map((h, k) => `<div class="mh${k > 4 ? ' we' : ''}">${h}</div>`).join('')}${html}</div></div>` +
         (opt.footer ? opt.footer(ym, [...all].map(([i, ss]) => ({ i, first: ss.length ? ss[0].date : '', count: ss.filter(s => s.date.slice(0, 7) === ym).length }))) : '') +
         `<p class="mcal-note">개강일부터 수업 요일마다 회차를 세어 그렸어요. 회차가 정해지지 않은 수업은 ${SEASON_END.slice(5, 7) * 1}월 말까지 계속하는 것으로 보여요. 휴강·보강은 반영되지 않아요.</p>`;

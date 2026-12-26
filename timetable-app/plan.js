@@ -1,88 +1,76 @@
-// 인강 수강계획: 내 일정(id)마다 날짜별로 들을 강의. 시간표 앱과 모두의 시간표가 같이 씀.
-//  - 월별 시간표(month.js)는 날짜마다 그날 들을 강의를, 주간 시간표는 그 주의 요일마다 들을 강의를 보여 줌
-//  - 날짜를 정하지 않은 달(개학 뒤)은 months 에 한 줄로 적어 달력 위에 보여 줌
+// 날짜별 계획(인강·숙제)과 '오늘 할 일'. 시간표 앱, 모두의 시간표, 서버(알림)가 같이 씀.
+// 계획은 코드로 저장된 시간표 데이터의 pl 에 들어 있음:
+//   { t: 고친 시각, msg: 이번 조정 안내, off: {날짜: 쉬는 이유}, days: {일정 id: {날짜: 할 내용}}, months: {일정 id: {'2027-03': 그 달 한 줄}},
+//     extra: [{id:'ux-…', date, a, b, s, d, x}] 그날 한 번만 있는 보충 일정 }
+// 했는지 체크는 dn: {'날짜|일정 id': 1}. 계획이 없는 시간표에서는 아무것도 바뀌지 않음.
 (function () {
   const pad = n => String(n).padStart(2, '0');
   const key = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const add = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
   const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
-  const range = (a, b, f) => Array.from({ length: b - a + 1 }, (_, k) => f(a + k));
+  const wd = date => DAYS[(parse(date).getDay() + 6) % 7];
+  const monday = d => add(d, -((d.getDay() + 6) % 7));
+  const has = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+  let PL = null;
 
-  // 겨울방학 평일(1/4~2/26, 설 연휴 2/8~9 는 쉼)에 texts 를 하루에 하나씩 차례로 놓음. on 은 놓을 요일(1 월 ~ 5 금)
-  const OFF = { '2027-02-08': '설 연휴, 쉬는 날', '2027-02-09': '설 연휴, 쉬는 날' };
-  function winter(texts, on = [1, 2, 3, 4, 5]) {
-    const out = {}, end = parse('2027-02-26');
-    for (let d = parse('2027-01-04'), k = 0; d <= end; d.setDate(d.getDate() + 1)) {
-      if (on.includes(d.getDay()) && !OFF[key(d)] && k < texts.length) out[key(d)] = texts[k++];
+  // 저장된 값에서 아는 것만 남김 (엉뚱한 값·긴 글 막기)
+  function clean(v) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    const str = (x, n) => String(x == null ? '' : x).replace(/[\u0000-\u001f]/g, '').slice(0, n);
+    const map = (o, re, n, max) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k, x]) => re.test(k) && typeof x === 'string' && x).slice(0, max).map(([k, x]) => [k, str(x, n)]));
+    const byId = (o, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k]) => /^[\w-]{1,24}$/.test(k) && k !== '__proto__').slice(0, 40).map(([k, x]) => [k, f(x)]));
+    const D = /^\d{4}-\d\d-\d\d$/, T = /^\d\d:\d\d$/;
+    return {
+      t: Number.isFinite(v.t) ? v.t : 0, msg: str(v.msg, 200), off: map(v.off, D, 40, 60),
+      days: byId(v.days, x => map(x, D, 120, 400)), months: byId(v.months, x => map(x, /^\d{4}-\d\d$/, 120, 24)),
+      extra: (Array.isArray(v.extra) ? v.extra : []).filter(x => x && /^ux-[\w-]{1,20}$/.test(x.id) && D.test(x.date) && T.test(x.a) && T.test(x.b) && x.a < x.b).slice(0, 200)
+        .map(x => ({ id: x.id, date: x.date, a: x.a, b: x.b, s: str(x.s, 8), d: str(x.d, 30), x: str(x.x, 120) }))
+    };
+  }
+
+  const of = i => !i || !i.custom ? null : i.plan || (PL && has(PL.days, i.id) ? { days: PL.days[i.id], off: PL.off, months: (has(PL.months, i.id) && PL.months[i.id]) || {} } : null);
+  // 내 일정 목록에 보충 일정을 더함
+  const items = list => !PL ? list : list.concat(PL.extra.map(x => ({ id: x.id, custom: 1, extra: 1, s: x.s, t: '', d: x.d, note: '', ac: '', k: '내 일정', n: '', st: 'c', a: x.a, b: x.b, days: [wd(x.date)], plan: { days: { [x.date]: x.x }, off: {}, months: {} } })));
+
+  // 계획의 첫날과 끝날
+  function span(pl) {
+    const ks = Object.values(pl.days).flatMap(o => Object.keys(o)).concat(pl.extra.map(x => x.date)).sort();
+    return ks.length ? [ks[0], ks[ks.length - 1]] : null;
+  }
+  // 그날 할 일: 계획에 적힌 것 + 이름에 숙제·복습·자습이 들어간 매주 일정 (계획 기간 안에서, 쉬는 날은 빼고)
+  function todo(list, date, pl) {
+    pl = pl || PL;
+    const sp = pl && span(pl);
+    if (!sp || date < sp[0] || date > sp[1]) return [];
+    const day = wd(date), out = pl.extra.filter(x => x.date === date).map(x => ({ id: x.id, a: x.a, b: x.b, s: x.s, d: x.d, x: x.x }));
+    for (const i of list) {
+      if (!i.custom || i.extra || String(i.id).startsWith('uf-')) continue;
+      const x = has(pl.days, i.id) ? pl.days[i.id][date] : i.days.includes(day) && !pl.off[date] && /숙제|복습|자습/.test(i.d) ? i.note || ' ' : '';
+      if (x) out.push({ id: i.id, a: i.a, b: i.b, s: i.s, d: i.d, x: x.trim() });
     }
-    return out;
+    return out.sort((p, q) => (p.a < q.a ? -1 : p.a > q.a ? 1 : 0));
   }
-
-  // 윤혜정의 개념의 나비효과 입문 편: 문학 1~30강, 독서(비문학) 31~45강 (강의 이름은 EBSi 강좌 목록)
-  const KOR = ['Nice to meet you, 시!', '이미지 1', '이미지 2', '시어의 의미', '대비', '비유', '상징', '운율과 반복', '구성', '선물 같은 <보기>', '표현상의 특징 1', '표현상의 특징 2', '표현상의 특징 3', '고전 시가 1', '고전 시가 2',
-    'Nice to meet you, 소설!', '소설의 감상론', '소설의 인물 1', '소설의 인물 2', '소설의 갈등', '소설의 구성', '소설의 배경', '소설의 소재', '소설의 시점', '소설의 문체', '소설의 주제', '소설의 변신', '고전 소설 1', '고전 소설 2', '고전 소설 3',
-    'Nice to meet you, 독서!', '계획된 각본 속 핵심 정보', '접속어와 지시어', '정보의 의미 관계', '사실적 읽기', '추론적 읽기', '비판적 읽기', '지문 패턴 1', '지문 패턴 2', '지문 패턴 3', '지문 패턴 4', '지문 패턴 5', '문제 패턴 1', '문제 패턴 2', '문제 패턴 3'];
-  const kor = n => `${n}강 ${KOR[n - 1]}`;
-  // 1강은 이미 들음. 월·수·금 2강씩, 마지막 이틀은 1강씩 (화·목 오전은 학원 가기 전 수학 숙제)
-  const korNo = [...range(1, 21, n => [2 * n, 2 * n + 1]), [44], [45]];
-  // 숙제는 그날 들은 강의와 같은 번호의 워크북 단원. 금요일은 시간이 달라 일정이 따로라 요일로 나눔
-  const korHw = winter(korNo.map(x => `워크북 ${x.join('·')}강 풀고 채점, 틀린 개념 다시`), [1, 3, 5]);
-  const only = (days, f) => Object.fromEntries(Object.entries(days).filter(([k]) => f(parse(k).getDay())));
-
-  // 션티: 하루에 [강의, 그날 숙제]. 키세이브는 OT 기준 18강 안팎(인트로, 어휘 5, 구문 5, 듣기 2, 독해 5)에 3등급 정복 테스트 2회
-  const part = n => n < 2 ? '인트로' : n < 7 ? '어휘' : n < 12 ? '구문' : n < 14 ? '듣기' : '독해';
-  const SAVE = { 인트로: '강의 내용 복습', 어휘: '예문 해석 쓰기, +/−와 P/S 표시', 구문: '예문 해석 쓰기, 틀린 문장 다시',
-    듣기: '문제 채점, 틀린 문제 다시 듣기', 독해: '문제 채점, 오답 이유 쓰기' };
-  const eng = [
-    ...range(1, 10, n => [`키스타트 ${n}강`, `${n}강 10문장 해석 쓰기, 조사까지 확인`]),
-    ...range(1, 18, n => [`키세이브 ${n}강 (${part(n)})`, `${n}강 ${SAVE[part(n)]}`]),
-    ...range(1, 2, n => [`3등급 정복 테스트 ${n}회 풀기`, `테스트 ${n}회 오답, 틀린 유형 다시`]),
-    ['키스타트 1~50번 문장 다시', '키스타트 51~100번 문장 다시'], ['키세이브 어휘 다시', '키세이브 구문 다시'], ['키세이브 듣기 다시', '키세이브 독해 오답 다시'],
-    ...range(1, 5, n => [`ABPS VOCA ${n}강`, `${n}강 단어 10개 외우기, 교재 테스트지`])];
-  // 단어: 프리퀀시 1,990개를 1/4부터 쉬는 날에도 40개씩. 평일 칸에 그날 번호를, 쉬는 날 앞에는 쉬는 동안 외울 번호까지 적음
-  function words(days) {
-    const first = parse('2027-01-04'), no = k => Math.round((parse(k) - first) / 864e5) * 40, keys = Object.keys(days).sort(), out = {};
-    const span = (a, b) => `${a + 1}~${Math.min(b, 1990)}`;
-    keys.forEach((k, n) => {
-      const a = no(k), next = keys[n + 1] ? no(keys[n + 1]) : a + 40;
-      out[k] = days[k] + ', 단어 ' + (a >= 1990 ? '틀린 것 다시' : span(a, a + 40) + (next > a + 40 && a + 40 < 1990 ? ` (${next - a === 120 ? '주말' : '쉬는 날'} ${span(a + 40, next)})` : ''));
-    });
-    return out;
-  }
-
-  const PLANS = {
-    umy2ljojg5kh: { days: winter(korNo.map(x => x.map(kor).join(', ')), [1, 3, 5]), off: OFF, months: {
-      '2027-01': '시·소설 2~25강, 들은 날 같은 번호 워크북', '2027-02': '소설·비문학 26~45강, 들은 날 같은 번호 워크북' } },
-    umy2lj0m8pyd: { days: winter(eng.map(x => x[0])), off: OFF, months: {
-      '2027-01': '키스타트 10강 → 키세이브 1~10강, 프리퀀시 단어 매일 40개',
-      '2027-02': '키세이브 11~18강 → 3등급 정복 테스트 2회 → 복습 → ABPS VOCA 1~5강, 프리퀀시 단어 매일 40개 (2/22에 1회독 끝)',
-      '2027-03': 'ABPS VOCA 나머지 (주 3강)', '2027-04': '초에 ABPS VOCA 끝내기, 중간고사, 프리퀀시 2회독',
-      '2027-05': '키스키마 21강 (주 3강, 6월까지)', '2027-06': '키스키마 마무리',
-      '2027-07': '여름방학에 키솔루션 22강 시작', '2027-08': '키솔루션 마무리', '2027-09': '키센스 출시 (중하순 예정)',
-      '2027-10': '키센스 15~20강 시작', '2027-11': '키센스 마무리 (중순까지)' } },
-    uhwyoonmw27: { days: only(korHw, w => w !== 5), off: OFF, months: {} },
-    uhwyoonfri27: { days: only(korHw, w => w === 5), off: OFF, months: {} },
-    uhwkiss27win: { days: words(winter(eng.map(x => x[1]))), off: OFF, months: {} }
-  };
-  const of = i => i && i.custom && Object.prototype.hasOwnProperty.call(PLANS, i.id) ? PLANS[i.id] : null;
+  const weekOf = date => { const m = monday(parse(date)); return DAYS.map((_, k) => key(add(m, k))); };
 
   // 이번 주(월~일)에 들을 강의가 있으면 이번 주, 없으면 다음에 강의가 있는 주를 골라 계획 있는 일정을 요일별로 나눔.
   // 계획이 다 끝났으면 일정을 그대로 돌려줌
-  function week(items, now) {
-    const monday = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7);
+  function week(list, now) {
+    list = items(list);
     const mon = monday(now || new Date());
-    const next = items.flatMap(i => of(i) ? Object.keys(of(i).days) : []).filter(k => k >= key(mon)).sort()[0];
-    if (!next) return { items, label: '' };
-    const m = monday(parse(next)), dates = DAYS.map((_, k) => new Date(m.getFullYear(), m.getMonth(), m.getDate() + k));
+    const next = list.flatMap(i => of(i) ? Object.keys(of(i).days) : []).filter(k => k >= key(mon)).sort()[0];
+    if (!next) return { items: list.filter(i => !i.extra), label: '', dates: {} };
+    const m = monday(parse(next)), dates = Object.fromEntries(DAYS.map((d, k) => [d, key(add(m, k))]));
     const md = d => d.getMonth() + 1 + '/' + d.getDate();
     return {
-      items: items.flatMap(i => {
+      items: list.flatMap(i => {
         const p = of(i);
         if (!p) return [i];
-        return i.days.map(d => { const k = key(dates[DAYS.indexOf(d)]); return { ...i, days: [d], note: [p.days[k] || p.off[k], i.note].filter(Boolean).join(' · ') }; });
+        return DAYS.filter(d => p.days[dates[d]] || (!i.extra && i.days.includes(d)))
+          .map(d => ({ ...i, days: [d], note: [p.days[dates[d]] || p.off[dates[d]], i.note].filter(Boolean).join(' · ') }));
       }),
-      label: `${key(m) === key(mon) ? '이번 주' : '다음 강의 주'} (${md(dates[0])}~${md(dates[6])}) 인강`
+      dates, label: `${key(m) === key(mon) ? '이번 주' : '다음 강의 주'} (${md(m)}~${md(add(m, 6))}) 인강`
     };
   }
-  window.Plan = { of, week };
+  globalThis.Plan = { set: v => { PL = clean(v); }, get: () => PL, clean, of, items, week, todo, span, weekOf, wd, key };
 })();

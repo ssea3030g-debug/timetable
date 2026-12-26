@@ -8,7 +8,7 @@ name: 시간표 서버 배포
 on:
   push:
     branches: [main]
-    paths: ["server/**", ".github/workflows/server.yml"]
+    paths: ["server/**", "timetable-app/plan.js", ".github/workflows/server.yml"]
   workflow_dispatch:
 
 permissions:

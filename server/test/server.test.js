@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle, cleanPublic } from '../src/handler.js';
+import { keepPlan, reminders, due, nextAt } from '../src/remind.js';
+import { encrypt, okSub, vapid, newKeys, unb64u, b64u } from '../src/push.js';
 
 // 가짜 Durable Object: 이름(코드 해시)마다 메모리 칸을 따로 가짐
 function fakeState() {
@@ -10,7 +12,7 @@ function fakeState() {
     idFromString: id => id,
     get: id => ({
       fetch: async (_u, init) => {
-        if (init.method === 'PUT') { slots[id] = init.body; return new Response('{"ok":true}'); }
+        if (init.method === 'PUT') { slots[id] = JSON.stringify(keepPlan(JSON.parse(slots[id] || 'null'), JSON.parse(init.body))); return new Response(slots[id]); }
         if (init.method === 'DELETE') { delete slots[id]; return new Response('{"ok":true}'); }
         return slots[id] ? new Response(slots[id]) : new Response('{}', { status: 404 });
       }
@@ -238,4 +240,69 @@ test('POST /public/sync: 저장 칸 id 로 이미 저장된 시간표를 공개 
   await sync([id]); // 다시 sync 해도 코드 이름은 그대로
   assert.equal((await listOf(env))[0].name, '0310손서영');
   assert.equal((await sync('x')).status, 400);
+});
+
+// ---- 날짜별 계획·체크·알림 ----
+const kst = (d, t) => Date.parse(`${d}T${t}:00+09:00`);
+const PLAN = { v: 1, t: 5, on: { u1: true, u2: true, u3: true, 'uf-1': true, u4: false },
+  cu: [{ id: 'u1', s: 'sci', d: '국어 강의', note: '', a: '10:00', b: '11:30', days: ['월', '수'] }, { id: 'u2', s: 'math', d: '수학 숙제', note: '오답 다시', a: '13:30', b: '16:00', days: ['월', '토'] },
+    { id: 'u3', s: 'math', d: '수학학원', note: '', a: '17:00', b: '20:00', days: ['월'] }, { id: 'uf-1', s: 'my', d: '학교 자습', note: '', a: '09:00', b: '22:00', days: ['월'] }, { id: 'u4', s: 'eng', d: '영어 숙제', note: '', a: '20:00', b: '21:00', days: ['월'] }],
+  pl: { t: 100, msg: '', off: { '2027-01-11': '쉬는 날' }, days: { u1: { '2027-01-04': '2강', '2027-01-06': '3강', '2027-01-18': '4강' } }, months: {}, extra: [{ id: 'ux-1', date: '2027-01-07', a: '10:00', b: '11:00', s: 'math', d: '수학 숙제', x: '월요일 밀린 것' }] }, dn: {} };
+
+test('알림: 할 일 시작 시각과 저녁 확인만, 체크한 것·학원·테두리·안 담은 것은 뺌', () => {
+  const r = reminders(PLAN, '2027-01-04');
+  assert.deepEqual(r.map(x => [x.at, x.title]), [[kst('2027-01-04', '10:00'), '10:00 국어 강의'], [kst('2027-01-04', '13:30'), '13:30 수학 숙제'], [kst('2027-01-04', '22:50'), '오늘 체크 안 한 것 2개']]);
+  assert.equal(r[0].body, '2강');
+  const one = { ...PLAN, dn: { '2027-01-04|u1': 1 } };
+  assert.deepEqual(reminders(one, '2027-01-04').map(x => x.title), ['13:30 수학 숙제', '오늘 체크 안 한 것 1개']);
+  assert.deepEqual(reminders({ ...PLAN, dn: { '2027-01-04|u1': 1, '2027-01-04|u2': 1 } }, '2027-01-04'), []);
+  assert.deepEqual(reminders(PLAN, '2027-01-11'), []); // 쉬는 날
+  assert.deepEqual(reminders(PLAN, '2027-01-07').map(x => x.title), ['10:00 수학 숙제', '오늘 체크 안 한 것 1개']); // 보충
+  assert.deepEqual(reminders(PLAN, '2026-12-28'), []); // 계획이 시작하기 전
+  assert.deepEqual(reminders({ ...PLAN, pl: undefined }, '2027-01-04'), []); // 계획 없는 사람
+});
+test('알림: 토요일 저녁에는 월~토에 체크 안 한 것을 모두 셈', () => {
+  assert.deepEqual(reminders(PLAN, '2027-01-09').map(x => [x.at, x.title]), [[kst('2027-01-09', '13:30'), '13:30 수학 숙제'], [kst('2027-01-09', '18:30'), '이번 주에 체크 안 한 것 5개']]);
+});
+test('알림: 다음 시각을 차례로 찾고 계획이 끝나면 멈춤', () => {
+  let t = kst('2026-12-26', '12:00'); const got = [];
+  while ((t = nextAt(PLAN, t))) got.push(new Date(t + 9 * 3600e3).toISOString().slice(5, 16));
+  assert.deepEqual(got.slice(0, 4), ['01-04T10:00', '01-04T13:30', '01-04T22:50', '01-06T10:00']);
+  assert.equal(got.at(-1), '01-18T22:50');
+  assert.deepEqual(due(PLAN, kst('2027-01-04', '09:59'), kst('2027-01-04', '10:00')).map(x => x.body), ['2강']);
+  assert.deepEqual(due(PLAN, kst('2027-01-04', '10:00'), kst('2027-01-04', '10:05')), []);
+});
+test('계획 지키기: 예전 계획이나 계획 없는 앱이 저장해도 새 계획과 체크가 남음', () => {
+  const old = { ...PLAN, dn: { '2027-01-04|u1': 1 } }, { pl, dn, ...bare } = old;
+  assert.deepEqual(keepPlan(old, bare), { ...bare, pl, dn });
+  assert.equal(keepPlan(old, { ...old, pl: { ...pl, t: 50 }, dn: {} }).pl.t, 100);
+  assert.deepEqual(keepPlan(old, { ...old, dn: {} }).dn, {}); // 체크를 푼 것은 그대로 저장
+  assert.equal(keepPlan(old, { ...old, pl: { ...pl, t: 200 } }).pl.t, 200);
+  assert.deepEqual(keepPlan(null, DATA), DATA);
+});
+test('공개 목록에는 계획만 나가고 체크 기록과 안내는 나가지 않음', () => {
+  const c = cleanPublic({ state: { ...PLAN, dn: { '2027-01-04|u1': 1 }, pl: { ...PLAN.pl, msg: '밀린 것' } } }).state;
+  assert.equal(c.pl.days.u1['2027-01-04'], '2강');
+  assert.equal(c.pl.msg, '');
+  assert.equal('dn' in c, false);
+  assert.equal('pl' in cleanPublic({ state: DATA2 }).state, false);
+});
+test('푸시 암호화: RFC 8291 부록 A 의 예시와 같은 결과', async () => {
+  const pub = unb64u('BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8'), pt = b => b64u(b);
+  const jwk = { kty: 'EC', crv: 'P-256', x: pt(pub.slice(1, 33)), y: pt(pub.slice(33)), d: 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw' };
+  const pair = { privateKey: await crypto.subtle.importKey('jwk', jwk, { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']), publicKey: await crypto.subtle.importKey('raw', pub, { name: 'ECDH', namedCurve: 'P-256' }, true, []) };
+  const out = await encrypt({ p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg' }, 'When I grow up, I want to be a watermelon', { pair, salt: unb64u('DGv6ra1nlYgDCS1FRnbzlw') });
+  assert.equal(b64u(out), 'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN');
+});
+test('푸시 서명과 구독 확인: 서명이 맞고, 브라우저 회사의 푸시 서버가 아니면 거절', async () => {
+  const k = await newKeys(), h = await vapid('https://fcm.googleapis.com/fcm/send/x', k), [, tok, pub] = h.match(/^vapid t=([^,]+), k=(.+)$/), [a, b, sig] = tok.split('.');
+  assert.equal(pub, k.pub);
+  assert.equal(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, await crypto.subtle.importKey('raw', unb64u(pub), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']), unb64u(sig), new TextEncoder().encode(a + '.' + b)), true);
+  assert.equal(JSON.parse(atob(b)).aud, 'https://fcm.googleapis.com');
+  const keys = { p256dh: k.pub, auth: b64u(new Uint8Array(16)) };
+  for (const e of ['https://fcm.googleapis.com/fcm/send/x', 'https://web.push.apple.com/x', 'https://updates.push.services.mozilla.com/x']) assert.equal(okSub({ endpoint: e, keys }), true, e);
+  for (const e of ['http://fcm.googleapis.com/x', 'https://evil.example/x', 'https://evilpush.apple.com/x', 'https://push.apple.com.evil.example/x', 'x']) assert.equal(okSub({ endpoint: e, keys }), false, e);
+  assert.equal(okSub({ endpoint: 'https://fcm.googleapis.com/x', keys: { p256dh: 'aa', auth: 'bb' } }), false);
+  assert.equal((await handle(req('/push', { method: 'PUT', body: JSON.stringify({ endpoint: 'https://evil.example/x', keys }) }), mk())).status, 400);
+  assert.equal((await handle(req('/push', { method: 'PUT', code: '', body: '{}' }), mk())).status, 401);
 });

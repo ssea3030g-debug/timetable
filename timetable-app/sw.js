@@ -9,6 +9,17 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k.startsWith('timetable-')).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
+// 서버가 보낸 할 일 알림 (server/src/push.js)
+self.addEventListener('push', e => {
+  let m = {};
+  try { m = e.data.json(); } catch (_) { /* 내용이 없으면 기본 문구 */ }
+  e.waitUntil(self.registration.showNotification(m.title || '시간표', { body: m.body || '', icon: './icon-192.png', tag: m.title || 'timetable' }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const app = new URL('./', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(ws => { const w = ws.find(x => x.url.split(/[?#]/)[0].replace(/index\.html$/, '') === app); return w ? w.focus() : self.clients.openWindow(app); }));
+});
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
