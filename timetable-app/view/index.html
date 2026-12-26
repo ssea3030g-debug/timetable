@@ -253,8 +253,8 @@ function renderPerson(p){
   $('pname').textContent=p.name;
   $('pstats').innerHTML=`<span><b>${real.length}</b> 담은 수업</span><span><b>${hrs%1?hrs.toFixed(1):hrs}</b> 시간/주</span>`+(items.some(i=>i.custom&&!isFrame(i))?`<span><b>${items.filter(i=>i.custom&&!isFrame(i)).length}</b> 내 일정</span>`:'')+`<span>${ago(p.t)} 갱신</span>`+(missing?`<span>아직 이 화면에 없는 수업 ${missing}개 (잠시 뒤 새로고침)</span>`:'');
   $('legend').innerHTML=Object.entries(SUBJ).map(([k,v])=>`<span class="s-${k}"><i class="dot"></i>${v}</span>`).join('')+`<span><i class="key"></i>확정</span><span><i class="key w"></i>신청중·대기</span><span><i class="key c"></i>미신청</span>`;
-  $('grid').innerHTML=WeekCal(items).html((i,d,pos)=>
-    `<div class="chip s-${i.s} ${i.st==='ok'||i.custom?'':i.st}" style="${pos}"><span class="tm">${i.a}–${i.b}${i.ac?' · '+esc(i.ac):''}</span><span class="t">${esc(i.custom?i.d:tname(i))}</span><span class="d">${esc(i.custom?(i.note||''):i.d+(i.n?` (${esc(i.n)}회)`:''))}</span>${i.custom?'':`<span class="st">${stLabel(i)}</span>`}</div>`);
+  $('grid').innerHTML=WeekCal(items).html((i,d,pos,sm)=>
+    `<div class="chip s-${i.s} ${i.st==='ok'||i.custom?'':i.st}${sm?' sm':''}" style="${pos}"><span class="tm">${i.a}–${i.b}</span><span class="t">${esc(i.custom?i.d:tname(i))}${i.ac?` <small>${esc(i.ac)}</small>`:''}</span><span class="d">${esc(i.custom?(i.note||''):i.d+(i.n?` (${esc(i.n)}회)`:''))}</span>${i.custom?'':`<span class="ft"><span class="st">${stLabel(i)}</span></span>`}</div>`);
   MCAL.draw(items.filter(i=>!isFrame(i)));
   const sorted=real.slice().sort((m,n)=>Math.min(...m.days.map(d=>DAYS.indexOf(d)))-Math.min(...n.days.map(d=>DAYS.indexOf(d)))||mins(m.a)-mins(n.a));
   $('plist').innerHTML=sorted.length?sorted.map(i=>`<div class="vrow s-${i.s}"><b>${esc(tname(i)||i.ac||'')}</b><span>${esc(i.d)}${i.n?` (${esc(i.n)}회)`:''}</span><span class="when">${i.days.length===7?'매일':i.days.join('·')} ${i.a}–${i.b}${i.ac?' · '+esc(i.ac):''}</span><span class="pill">${stLabel(i)}</span></div>`).join(''):'<div class="none">담은 수업이 없어요.</div>';
