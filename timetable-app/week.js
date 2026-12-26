@@ -1,10 +1,11 @@
 // 주간 시간표(1시간 간격 표): 시간표 앱과 모두의 시간표가 같이 씀.
 //  - 일정은 실제 시작·끝 시간 위치에 그리고, 시간이 겹치면 옆으로 나눠 그림
+//  - 세로 길이: 빈 시간은 짧게(1시간 BASE px) 두고, 글자가 다 안 들어가는 일정이 있는 시간만 늘림
 //  - 테두리 일정(학교 자습 등): id 가 'uf-' 로 시작하는 내 일정. 그 시간대의 다른 일정을 바깥에서 감싸는 테두리로만 그림
-// 쓰는 법: const wk = WeekCal(items);  el.innerHTML = wk.html((item, day, style, small) => '<button …>', click);
+// 쓰는 법: WeekCal(items).draw(el, (item, day, style) => '<button …>', click);
 (function () {
   const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
-  const PX = 82; // 1시간 높이 (40분 일정에 시간 한 줄 + 제목 두 줄이 들어가는 크기)
+  const BASE = 28; // 빈 1시간의 높이
   const mins = s => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const isFrame = i => !!i.custom && String(i.id).startsWith('uf-');
@@ -19,9 +20,10 @@
 .wk .ax span:first-child{transform:none}
 .wk .ax small{font-size:9.5px;font-weight:400;margin-left:1px}
 .wk .ax em{display:block;font-style:normal;font-size:9.5px;font-weight:600;color:var(--math);margin-bottom:3px}
-.wk .col{position:relative;min-width:0;border-left:1px solid var(--rule);background:repeating-linear-gradient(transparent 0 ${PX - 1}px,var(--rule) ${PX - 1}px ${PX}px)}
+.wk .col{position:relative;min-width:0;border-left:1px solid var(--rule)}
+.wk .col i{position:absolute;left:0;right:0;height:1px;background:var(--rule);pointer-events:none}
 .wk .col[data-day]{cursor:pointer}
-.wk .chip{position:absolute;z-index:1;overflow:hidden;box-sizing:border-box;gap:1px;padding:5px 5px 5px 12px;border:1px solid color-mix(in oklab,var(--h) 22%,var(--surface));border-radius:9px;background:color-mix(in oklab,var(--h) 11%,var(--surface));transition:border-color .12s}
+.wk .chip{position:absolute;z-index:1;overflow:hidden;box-sizing:border-box;gap:1px;padding:4px 5px 4px 12px;border:1px solid color-mix(in oklab,var(--h) 22%,var(--surface));border-radius:9px;background:color-mix(in oklab,var(--h) 11%,var(--surface));transition:border-color .12s}
 .wk button.chip:hover{border-color:var(--h)}
 .wk .chip::before{content:'';position:absolute;left:4px;top:6px;bottom:6px;width:3px;border-radius:2px;background:var(--h)}
 .wk .chip.w,.wk .chip.c{border-color:color-mix(in oklab,var(--h) 60%,var(--surface))}
@@ -36,8 +38,6 @@
 .wk .chip .d{font-size:10.5px;line-height:1.35;color:color-mix(in oklab,var(--fg) 78%,var(--surface))}
 .wk .chip .ft{margin-top:auto;padding-top:4px;display:flex;flex-direction:column}
 .wk .chip .ft .st{font-size:10px;line-height:1.4}
-.wk .chip.sm{padding-top:3px;padding-bottom:2px}
-.wk .chip.sm .d{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wk .frame{position:absolute;left:2px;right:2px;box-sizing:border-box;border:1.5px solid color-mix(in oklab,var(--h) 70%,var(--surface));border-radius:12px;background:color-mix(in oklab,var(--h) 6%,transparent);pointer-events:none}
 .wk .flab{position:absolute;top:-9px;left:50%;transform:translateX(-50%);z-index:2;max-width:calc(100% - 12px);font:inherit;font-size:10px;font-weight:600;line-height:17px;height:17px;letter-spacing:-.01em;color:var(--surface);background:color-mix(in oklab,var(--h) 85%,var(--fg));border:0;border-radius:999px;padding:0 8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:auto}
 button.flab{cursor:pointer}`;
@@ -71,20 +71,65 @@ button.flab{cursor:pointer}`;
       const h = h0 + k;
       return { h, t: h % 12 || 12, ap: k === 0 || h === 12 ? (h < 12 ? '오전' : '오후') : '' };
     });
-    // chip(일정, 요일, 위치 style, 50분 미만인지) → html. click 이면 빈 칸을 눌러 일정을 적을 수 있게 표시를 남김
-    function html(chip, click) {
-      if (!styled) { styled = true; const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s); }
-      const y = m => (m - h0 * 60) / 60 * PX, H = (h1 - h0) * PX, tag = click ? 'button' : 'span';
-      return '<div class="cnr"></div>' + DAYS.map((d, k) => `<div class="day${k > 4 ? ' we' : ''}">${d}</div>`).join('') +
-        `<div class="ax" style="height:${H}px">${hours.map(o => `<span style="top:${y(o.h * 60) + (o.h === h0 ? 5 : 0)}px">${o.ap ? `<em>${o.ap}</em>` : ''}${o.t}<small>시</small></span>`).join('')}</div>` +
-        days.map(o => `<div class="col" style="height:${H}px"${click ? ` data-day="${o.d}" data-h0="${h0}"` : ''}>` +
-          o.frames.map(f => `<div class="frame s-${esc(f.i.s)}" style="top:${y(f.a)}px;height:${y(f.b) - y(f.a)}px"><${tag} class="flab"${click ? ` type="button" data-cu="${esc(f.i.id)}"` : ''} title="${esc(frameName(f.i))} ${f.i.a}–${f.i.b}">${esc(frameName(f.i))}</${tag}></div>`).join('') +
-          o.chips.map(x => chip(x.i, o.d, `top:${y(x.a) + 1}px;height:${y(x.b) - y(x.a) - 2}px;left:calc(6px + (100% - 10px)*${x.lane / x.n});width:calc((100% - 10px)/${x.n} - 2px)`, x.b - x.a < 50)).join('') +
-          '</div>').join('');
+    // 분 → 세로 위치. need(일정) 은 그 일정의 글자가 다 들어가는 높이.
+    // 짧은 일정부터 보면서 모자란 만큼 그 시간대를 고르게 늘림
+    function scale(need, base) {
+      const want = [[h0 * 60, h0 * 60 + 60, 42]]; // 첫 시간은 '오전' 글자 자리까지
+      days.forEach(o => {
+        o.chips.forEach(x => want.push([x.a, x.b, need(x.i, x) + 2]));
+        o.frames.forEach(f => { // 테두리 이름표 자리
+          want.push([h0 * 60, f.a, 10]);
+          want.push([f.a, Math.min(f.b, ...o.chips.filter(x => x.a >= f.a).map(x => x.a)), 11]);
+        });
+      });
+      const cuts = [...new Set([...hours.map(o => o.h * 60), h1 * 60, ...want.flatMap(w => [w[0], w[1]])])].sort((a, b) => a - b);
+      const len = cuts.slice(1).map((c, k) => (c - cuts[k]) / 60 * base);
+      want.sort((p, q) => (p[1] - p[0]) - (q[1] - q[0])).forEach(([a, b, px]) => {
+        const seg = len.map((_, k) => k).filter(k => cuts[k] >= a && cuts[k + 1] <= b), lack = px - seg.reduce((t, k) => t + len[k], 0);
+        if (lack > 0) seg.forEach(k => { len[k] += lack * (cuts[k + 1] - cuts[k]) / (b - a); });
+      });
+      const at = [0]; len.forEach((v, k) => at.push(at[k] + v));
+      const y = m => { let k = 0; while (k < len.length - 1 && m > cuts[k + 1]) k++; return at[k] + (m - cuts[k]) / (cuts[k + 1] - cuts[k]) * len[k]; };
+      y.H = at[at.length - 1];
+      return y;
     }
-    return { days, hours, h0, h1, html };
+
+    // chip(일정, 요일, 위치 style) → html. click 이면 빈 칸을 눌러 일정을 적을 수 있게 표시를 남김
+    function draw(el, chip, click) {
+      if (!styled) { styled = true; const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s); }
+      const tag = click ? 'button' : 'span';
+      el.innerHTML = '<div class="cnr"></div>' + DAYS.map((d, k) => `<div class="day${k > 4 ? ' we' : ''}">${d}</div>`).join('') +
+        `<div class="ax">${hours.map(o => `<span>${o.ap ? `<em>${o.ap}</em>` : ''}${o.t}<small>시</small></span>`).join('')}</div>` +
+        days.map(o => `<div class="col"${click ? ` data-day="${o.d}"` : ''}>` + hours.slice(1).map(() => '<i></i>').join('') +
+          o.frames.map(f => `<div class="frame s-${esc(f.i.s)}"><${tag} class="flab"${click ? ` type="button" data-cu="${esc(f.i.id)}"` : ''} title="${esc(frameName(f.i))} ${f.i.a}–${f.i.b}">${esc(frameName(f.i))}</${tag}></div>`).join('') +
+          o.chips.map(x => chip(x.i, o.d, `left:calc(6px + (100% - 10px)*${x.lane / x.n});width:calc((100% - 10px)/${x.n} - 2px)`)).join('') +
+          '</div>').join('');
+      const cols = [...el.querySelectorAll('.col')], ax = el.querySelector('.ax'), sp = [...ax.children];
+      const put = (e, y, a, b) => { e.style.top = y(a) + 1 + 'px'; e.style.height = y(b) - y(a) - 2 + 'px'; };
+      const layout = () => {
+        const els = new Map();
+        cols.forEach((c, k) => { const q = c.querySelectorAll('.chip'); days[k].chips.forEach((x, n) => { q[n].style.height = 'auto'; els.set(x, q[n]); }); });
+        const h = new Map([...els].map(([x, e]) => [x, e.offsetHeight])), y = scale((_, x) => h.get(x), BASE);
+        els.forEach((e, x) => put(e, y, x.a, x.b));
+        ax.style.height = y.H + 'px';
+        sp.forEach((e, k) => { e.style.top = y(hours[k].h * 60) + (k ? 0 : 5) + 'px'; });
+        cols.forEach((c, k) => {
+          c.style.height = y.H + 'px';
+          c.querySelectorAll('i').forEach((e, n) => { e.style.top = y(hours[n + 1].h * 60) + 'px'; });
+          c.querySelectorAll('.frame').forEach((e, n) => { const f = days[k].frames[n]; e.style.top = y(f.a) + 'px'; e.style.height = y(f.b) - y(f.a) + 'px'; });
+        });
+        el.wkHour = clientY => { const t = clientY - ax.getBoundingClientRect().top; return hours.filter(o => y(o.h * 60) <= t).pop()?.h ?? h0; };
+      };
+      layout();
+      // 화면 폭이나 글꼴이 바뀌면 글자 줄 수가 달라지므로 다시 맞춤
+      if (el.wkRO) el.wkRO.disconnect();
+      let w = el.offsetWidth;
+      el.wkRO = new ResizeObserver(() => { if (el.offsetWidth !== w) { w = el.offsetWidth; layout(); } });
+      el.wkRO.observe(el);
+      if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => { if (cols[0].isConnected) layout(); });
+    }
+    return { days, hours, h0, h1, scale, draw };
   }
-  WeekCal.PX = PX;
   WeekCal.isFrame = isFrame;
   WeekCal.frameName = frameName;
   window.WeekCal = WeekCal;

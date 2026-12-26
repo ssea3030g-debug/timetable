@@ -393,9 +393,9 @@ function renderTop(cl){
     :`<div class="ok">겹치는 수업이 없습니다.</div>`);
   $('legend').innerHTML=Object.entries(SUBJ).map(([k,v])=>`<span class="s-${k}"><i class="dot"></i>${v}</span>`).join('')+
     `<span><i class="key"></i>확정</span><span><i class="key w"></i>신청중·대기</span><span><i class="key c"></i>미신청</span>`;
-  $('grid').innerHTML=WeekCal(act).html((i,d,pos,sm)=>{
+  WeekCal(act).draw($('grid'),(i,d,pos)=>{
     const x=bad.has(i.id+d),ft=[i.per?esc(i.per):'',i.fee!=null?'비용 '+money(i.fee):'',i.custom?'':stLabel(i)].filter(Boolean).map(t=>`<span class="st">${t}</span>`).join('')+(x?'<span class="st x">겹침</span>':'');
-    return `<button type="button" class="chip s-${i.s} ${i.st==='ok'||i.custom?'':i.st}${CAND[i.id]&&!i.custom?' cand':''}${x?' clash':''}${sm?' sm':''}" style="${pos}" data-${i.custom?'cu':'id'}="${i.id}" title="${i.custom?'눌러서 고치기·지우기':'누르면 시간표에서 뺍니다'}">`+
+    return `<button type="button" class="chip s-${i.s} ${i.st==='ok'||i.custom?'':i.st}${CAND[i.id]&&!i.custom?' cand':''}${x?' clash':''}" style="${pos}" data-${i.custom?'cu':'id'}="${i.id}" title="${i.custom?'눌러서 고치기·지우기':'누르면 시간표에서 뺍니다'}">`+
       `<span class="tm">${i.a}–${i.b}</span><span class="t">${CAND[i.id]&&!i.custom?'★ ':''}${esc(i.custom?i.d:tname(i))}${i.ac?` <small>${esc(i.ac)}</small>`:''}</span><span class="d">${esc(i.custom?(i.note||''):i.d+(i.n?` (${i.n}회)`:''))}</span>`+
       (ft?`<span class="ft">${ft}</span>`:'')+'</button>';
   },true);
@@ -459,7 +459,7 @@ document.addEventListener('click',e=>{
   const cd=e.target.closest('[data-cand]');if(cd){const k=cd.dataset.cand;if(CAND[k])delete CAND[k];else CAND[k]=true;saveCand();render();return}
   const ue=e.target.closest('[data-uedit]');if(ue){openUC({id:ue.dataset.uedit});return}
   const cu=e.target.closest('[data-cu]');if(cu){openCust({id:cu.dataset.cu});return}
-  const col=e.target.closest('.col[data-day]');if(col){openCust({day:col.dataset.day,h:Math.min(22,+col.dataset.h0+Math.floor((e.clientY-col.getBoundingClientRect().top)/WeekCal.PX))});return}
+  const col=e.target.closest('.col[data-day]');if(col){openCust({day:col.dataset.day,h:Math.min(22,$('grid').wkHour(e.clientY))});return}
   const t=e.target.closest('[data-mode]');if(t){F.mode=t.dataset.mode;saveF();renderListOnly();return}
   const s=e.target.closest('[data-sj]');if(s){F.sj=s.dataset.sj;saveF();renderListOnly();return}
   if(e.target.id==='reset'){CUSTOM.forEach(c=>{const k=ITEMS.indexOf(c);if(k>=0)ITEMS.splice(k,1)});CUSTOM=[];saveCustom();on=defaults();save();render()}
@@ -619,22 +619,22 @@ function wrapText(ctx,text,maxW){
 function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
 function drawTimetable(all){
   const wkc=WeekCal(all.filter(i=>!i.per)),shorts=all.filter(i=>i.per||i.ws);
-  const S=2,W=800,LW=42,P=16,G=6,HH=32,cw=(W-P*2-LW)/7,PX=74;
+  const S=2,W=800,LW=42,P=16,G=6,HH=32,cw=(W-P*2-LW)/7;
   const cv=document.createElement('canvas'),ctx=cv.getContext('2d');
-  const prep=(i,w)=>{ // 칸 안에 쓸 글줄. g 가 같은 줄은 한 덩어리(넘치면 …로 줄임)
+  const prep=(i,w)=>{ // 칸 안에 쓸 글줄.
     const col=SJC[i.s]||'#546e7a',lines=[{t:`${i.a}–${i.b}`,f:`400 9px ${FONT}`,c:'#5b6578',h:12}];
-    const put=(g,text,f,c,h,max)=>{ctx.font=f;wrapText(ctx,text,w).slice(0,max).forEach(t=>lines.push({g,t,f,c,h}))};
-    put(1,i.custom?i.d:tname(i),`700 11.5px ${FONT}`,col,15,3);
-    if(i.ac)put(2,i.ac,`500 9px ${FONT}`,'#5b6578',12,1);
-    const d=i.custom?i.note:i.d+(i.n?` (${i.n}회)`:'');if(d)put(3,d,`400 9.5px ${FONT}`,'#3b455a',13,5);
-    if(i.fee!=null)put(4,'비용 '+(typeof i.fee==='number'?i.fee.toLocaleString('ko-KR')+'원':i.fee),`400 9px ${FONT}`,'#5b6578',14,1);
-    if(i.st!=='c')put(5,stLabel(i),`600 9px ${FONT}`,'#5b6578',12,1);
+    const put=(text,f,c,h,max)=>{ctx.font=f;wrapText(ctx,text,w).slice(0,max).forEach(t=>lines.push({t,f,c,h}))};
+    put(i.custom?i.d:tname(i),`700 11.5px ${FONT}`,col,15,3);
+    if(i.ac)put(i.ac,`500 9px ${FONT}`,'#5b6578',12,1);
+    const d=i.custom?i.note:i.d+(i.n?` (${i.n}회)`:'');if(d)put(d,`400 9.5px ${FONT}`,'#3b455a',13,9);
+    if(i.fee!=null)put('비용 '+(typeof i.fee==='number'?i.fee.toLocaleString('ko-KR')+'원':i.fee),`400 9px ${FONT}`,'#5b6578',14,1);
+    if(i.st!=='c')put(stLabel(i),`600 9px ${FONT}`,'#5b6578',12,1);
     return lines;
   };
   const foot=shorts.map(i=>`${i.ws?i.ac:'단기 · '+tname(i)} ${i.d}${i.n?` (${i.n}회)`:''} · ${i.per||'윈터스쿨'} · ${i.days.length===7?'매일':i.days.join('·')} ${i.a}–${i.b}${i.ac&&!i.ws?' · '+i.ac:''}`);
   ctx.font=`400 11px ${FONT}`;
   const footL=foot.flatMap(t=>wrapText(ctx,t,W-P*2-LW));
-  const GH=wkc.hours.length*PX,H=P+HH+GH+G+(footL.length?footL.length*16+8:0)+P;
+  const yOf=wkc.scale((i,x)=>prep(i,(cw-12)/x.n-14).reduce((t,l)=>t+l.h,0)+7,28),GH=yOf.H,H=P+HH+GH+G+(footL.length?footL.length*16+8:0)+P;
   cv.width=W*S;cv.height=Math.ceil(H)*S;ctx.scale(S,S);
   ctx.fillStyle='#f3f5f9';ctx.fillRect(0,0,W,H);
   ctx.fillStyle='#ffffff';ctx.strokeStyle='#d5dbe6';ctx.lineWidth=1;rr(ctx,P,P,W-P*2,HH+GH,12);ctx.fill();ctx.stroke();
@@ -642,7 +642,7 @@ function drawTimetable(all){
   ctx.textBaseline='alphabetic';
   DAYS.forEach((d,di)=>{
     ctx.fillStyle=di>4?'#c2330f':'#111a2e';ctx.font=`700 13px ${FONT}`;ctx.textAlign='center';ctx.fillText(d,cx(di)+cw/2,P+HH/2+5)});
-  const top=P+HH,y=top+GH+G,ty0=m=>top+(m-wkc.h0*60)/60*PX,seg=(x1,y1,x2,y2,c)=>{ctx.strokeStyle=c;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()};
+  const top=P+HH,y=top+GH+G,ty0=m=>top+yOf(m),seg=(x1,y1,x2,y2,c)=>{ctx.strokeStyle=c;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()};
   seg(P,top,W-P,top,'#d5dbe6');
   ctx.textAlign='right';
   wkc.hours.forEach((o,k)=>{const yy=ty0(o.h*60)+(k?4:o.ap?22:14);
@@ -662,12 +662,8 @@ function drawTimetable(all){
       ctx.save();ctx.clip();
       if(CAND[i.id]&&!i.custom){ctx.strokeStyle=col+'44';ctx.lineWidth=1.2;for(let k=-h;k<w;k+=6){ctx.beginPath();ctx.moveTo(x+k,yy+h);ctx.lineTo(x+k+h,yy);ctx.stroke()}}
       ctx.fillStyle=col;rr(ctx,x+3.5,yy+5,2.5,h-10,1.2);ctx.fill();
-      let ty=yy+2;const L=prep(i,w-14);
-      for(let k=0;k<L.length;k++){ // 칸 높이에 들어가는 줄까지만
-        const l=L[k],n=L[k+1];if(ty+l.h>yy+h)break;
-        const more=n&&n.g===l.g&&ty+l.h+n.h>yy+h;
-        ctx.font=l.f;ctx.fillStyle=l.c;ctx.fillText(more?l.t+'…':l.t,x+10,ty+l.h-3);ty+=l.h;
-      }
+      let ty=yy+2;
+      prep(i,w-14).forEach(l=>{ctx.font=l.f;ctx.fillStyle=l.c;ctx.fillText(l.t,x+10,ty+l.h-3);ty+=l.h});
       ctx.restore();
     });
     o.frames.forEach(f=>{
