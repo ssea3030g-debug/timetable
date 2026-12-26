@@ -312,7 +312,7 @@ test('매주 할 일(every): 이름과 상관없이 기간 안에서 매주 알�
   assert.deepEqual(reminders(s, '2026-12-28').map(x => [x.title, x.body.slice(0, 4)]), [['13:50 PULSE DAY 1', '20문항'], ['오늘 체크 안 한 것 1개', '한 것은']]);
   assert.deepEqual(reminders(s, '2026-12-26'), []); // 시작 전
   assert.deepEqual(reminders(s, '2027-01-11'), []); // 끝난 뒤
-  assert.deepEqual(reminders(s, '2027-01-09').map(x => x.at), [kst('2027-01-09', '13:50'), kst('2027-01-09', '22:50')]); // 토요일도 매일과 같음
+  assert.deepEqual(reminders(s, '2027-01-09').map(x => x.at), [kst('2027-01-09', '13:50'), kst('2027-01-09', '22:30')]); // 토요일도 매일과 같음
   const moved = { ...s, pl: { ...s.pl, extra: [{ id: 'ux-1', date: '2026-12-29', a: '10:00', b: '11:00', s: 'sci', d: 'PULSE DAY 1', x: '', of: '2026-12-28|u1' }] } };
   assert.deepEqual(reminders(moved, '2026-12-28'), []);
   assert.deepEqual(reminders(moved, '2026-12-29').map(x => x.title), ['10:00 PULSE DAY 1', '오늘 체크 안 한 것 1개']);

@@ -4,7 +4,7 @@ const { Plan } = globalThis;
 const H9 = 9 * 3600e3, DAY = 864e5;
 export const kstDate = ms => new Date(ms + H9).toISOString().slice(0, 10);
 const at = (date, hm) => Date.parse(`${date}T${hm}:00Z`) - H9;
-const DAY_CHECK = '22:50', WEEK_CHECK = '18:30'; // 토요일은 저녁에 다음 주를 조정하기 전에 물어봄
+const DAY_CHECK = '22:50', WEEK_CHECK = '18:30', DAILY_CHECK = '22:30'; // 조정하기 전에 물어봄: 토요일 저녁 조정은 18:30, 매일 밤 11시 조정(every)은 22:30
 
 // 저장할 때 더 새로운 계획을 남김: 계획을 모르는 예전 앱이나 아직 새 계획을 못 받은 기기가 저장해도 조정한 계획이 지워지지 않게
 export function keepPlan(old, data) {
@@ -26,7 +26,7 @@ export function reminders(state, date) {
     if (n) out.push({ at: at(date, WEEK_CHECK), title: `이번 주에 체크 안 한 것 ${n}개`, body: '한 것은 지금 체크해 주세요. 남은 것은 오늘 저녁에 다음 주 시간표로 옮겨요.' });
   } else {
     const n = left(date).length;
-    if (n) out.push({ at: at(date, DAY_CHECK), title: `오늘 체크 안 한 것 ${n}개`, body: pl.every.length ? '한 것은 지금 체크해 주세요. 남은 것은 내일 아침에 다른 날로 옮겨요.' : '한 것이 있으면 체크해 주세요.' });
+    if (n) out.push({ at: at(date, pl.every.length ? DAILY_CHECK : DAY_CHECK), title: `오늘 체크 안 한 것 ${n}개`, body: pl.every.length ? '한 것은 지금 체크해 주세요. 남은 것은 밤 11시에 다른 날로 옮겨요.' : '한 것이 있으면 체크해 주세요.' });
   }
   return out.sort((p, q) => p.at - q.at);
 }

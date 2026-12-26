@@ -27,7 +27,7 @@ export class StateStore extends DurableObject {
       await st.put('state', text);
       await this.arm();
       const pl = JSON.parse(text).pl;
-      if (pl && pl.msg && pl.t > ((old && old.pl && old.pl.t) || 0)) this.ctx.waitUntil(this.notify([{ title: '다음 주 시간표를 조정했어요', body: String(pl.msg).slice(0, 200) }]));
+      if (pl && pl.msg && pl.t > ((old && old.pl && old.pl.t) || 0)) this.ctx.waitUntil(this.notify([{ title: pl.every && pl.every.length ? '못 한 것을 다른 날로 옮겼어요' : '다음 주 시간표를 조정했어요', body: String(pl.msg).slice(0, 200) }]));
       return new Response(text, { headers: { 'Content-Type': 'application/json' } }); // 실제로 저장된 내용
     }
     if (req.method === 'DELETE') {
