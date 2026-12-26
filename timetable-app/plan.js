@@ -42,23 +42,22 @@
   };
   const of = i => i && i.custom && Object.prototype.hasOwnProperty.call(PLANS, i.id) ? PLANS[i.id] : null;
 
-  // 이번 주(월~일)에 들을 강의가 있으면 계획 있는 일정을 요일별로 나눠 그날 강의를 적음.
-  // 이번 주에 강의가 없으면 일정은 그대로 두고, 시작 전이면 시작하는 날만 알려 줌
+  // 이번 주(월~일)에 들을 강의가 있으면 이번 주, 없으면 다음에 강의가 있는 주를 골라 계획 있는 일정을 요일별로 나눔.
+  // 계획이 다 끝났으면 일정을 그대로 돌려줌
   function week(items, now) {
     const monday = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7);
     const mon = monday(now || new Date());
     const next = items.flatMap(i => of(i) ? Object.keys(of(i).days) : []).filter(k => k >= key(mon)).sort()[0];
     if (!next) return { items, label: '' };
-    const md = d => d.getMonth() + 1 + '/' + d.getDate(), first = parse(next);
-    if (key(monday(first)) !== key(mon)) return { items, label: `인강은 ${md(first)}(${DAYS[(first.getDay() + 6) % 7]})부터 시작해요` };
-    const dates = DAYS.map((_, k) => new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + k));
+    const m = monday(parse(next)), dates = DAYS.map((_, k) => new Date(m.getFullYear(), m.getMonth(), m.getDate() + k));
+    const md = d => d.getMonth() + 1 + '/' + d.getDate();
     return {
       items: items.flatMap(i => {
         const p = of(i);
         if (!p) return [i];
         return i.days.map(d => { const k = key(dates[DAYS.indexOf(d)]); return { ...i, days: [d], note: [p.days[k] || p.off[k], i.note].filter(Boolean).join(' · ') }; });
       }),
-      label: `이번 주 (${md(dates[0])}~${md(dates[6])}) 인강`
+      label: `${key(m) === key(mon) ? '이번 주' : '다음 강의 주'} (${md(dates[0])}~${md(dates[6])}) 인강`
     };
   }
   window.Plan = { of, week };
