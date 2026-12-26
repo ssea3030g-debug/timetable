@@ -205,6 +205,7 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
     <h2 id="pname"></h2>
     <div class="stats" id="pstats"></div>
     <div class="legend" id="legend"></div>
+    <p class="note" id="wkplan"></p>
     <div class="scroll"><div class="wk" id="grid"></div></div>
     <p class="hint">표는 옆으로 밀어서 볼 수 있어요. 보기 전용이라 누르거나 고칠 수 없어요.</p>
     <h2>월별 시간표</h2>
@@ -215,6 +216,7 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 </div>
 
 <script src="../courses.js?v=__BUILD__"></script>
+<script src="../plan.js?v=__BUILD__"></script>
 <script src="../month.js?v=__BUILD__"></script>
 <script src="../week.js?v=__BUILD__"></script>
 <script>
@@ -253,7 +255,8 @@ function renderPerson(p){
   $('pname').textContent=p.name;
   $('pstats').innerHTML=`<span><b>${real.length}</b> 담은 수업</span><span><b>${hrs%1?hrs.toFixed(1):hrs}</b> 시간/주</span>`+(items.some(i=>i.custom&&!isFrame(i))?`<span><b>${items.filter(i=>i.custom&&!isFrame(i)).length}</b> 내 일정</span>`:'')+`<span>${ago(p.t)} 갱신</span>`+(missing?`<span>아직 이 화면에 없는 수업 ${missing}개 (잠시 뒤 새로고침)</span>`:'');
   $('legend').innerHTML=Object.entries(SUBJ).map(([k,v])=>`<span class="s-${k}"><i class="dot"></i>${v}</span>`).join('')+`<span><i class="key"></i>확정</span><span><i class="key w"></i>신청중·대기</span><span><i class="key c"></i>미신청</span>`;
-  WeekCal(items).draw($('grid'),(i,d,pos)=>
+  const pw=Plan.week(items);$('wkplan').textContent=pw.label;
+  WeekCal(pw.items).draw($('grid'),(i,d,pos)=>
     `<div class="chip s-${i.s} ${i.st==='ok'||i.custom?'':i.st}" style="${pos}"><span class="tm">${i.a}–${i.b}</span><span class="t">${esc(i.custom?i.d:tname(i))}${i.ac?` <small>${esc(i.ac)}</small>`:''}</span><span class="d">${esc(i.custom?(i.note||''):i.d+(i.n?` (${esc(i.n)}회)`:''))}</span>${i.custom?'':`<span class="ft"><span class="st">${stLabel(i)}</span></span>`}</div>`);
   MCAL.draw(items.filter(i=>!isFrame(i)));
   const sorted=real.slice().sort((m,n)=>Math.min(...m.days.map(d=>DAYS.indexOf(d)))-Math.min(...n.days.map(d=>DAYS.indexOf(d)))||mins(m.a)-mins(n.a));
@@ -290,7 +293,7 @@ async function openPerson(id,quiet){
   const seq=++openSeq;openId=id;
   if(!quiet){
     $('listView').hidden=true;$('personView').hidden=false;$('pname').textContent='불러오는 중…';
-    ['pstats','legend','grid','plist','month'].forEach(k=>$(k).innerHTML='');
+    ['pstats','legend','grid','plist','month','wkplan'].forEach(k=>$(k).innerHTML='');
   }
   try{
     const r=await fetch(API+'/public/'+encodeURIComponent(id)+'?t='+Date.now(),{cache:'no-store'});
