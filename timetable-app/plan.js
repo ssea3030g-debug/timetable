@@ -23,15 +23,15 @@
     'Nice to meet you, 소설!', '소설의 감상론', '소설의 인물 1', '소설의 인물 2', '소설의 갈등', '소설의 구성', '소설의 배경', '소설의 소재', '소설의 시점', '소설의 문체', '소설의 주제', '소설의 변신', '고전 소설 1', '고전 소설 2', '고전 소설 3',
     'Nice to meet you, 독서!', '계획된 각본 속 핵심 정보', '접속어와 지시어', '정보의 의미 관계', '사실적 읽기', '추론적 읽기', '비판적 읽기', '지문 패턴 1', '지문 패턴 2', '지문 패턴 3', '지문 패턴 4', '지문 패턴 5', '문제 패턴 1', '문제 패턴 2', '문제 패턴 3'];
   const kor = n => `${n}강 ${KOR[n - 1]}`;
-  // 하루 1강, 금요일은 2강 (마지막 주는 매일 1강)
-  const korDays = [1, 2, 3, 4, [5, 6], 7, 8, 9, 10, [11, 12], 13, 14, 15, 16, [17, 18], 19, 20, 21, 22, [23, 24], 25, 26, 27, 28, [29, 30],
+  // 1강은 이미 들음. 하루 1강, 금요일은 2강 (첫 주와 마지막 주는 매일 1강)
+  const korDays = [2, 3, 4, 5, 6, 7, 8, 9, 10, [11, 12], 13, 14, 15, 16, [17, 18], 19, 20, 21, 22, [23, 24], 25, 26, 27, 28, [29, 30],
     31, 32, [33, 34], 35, 36, 37, 38, [39, 40], 41, 42, 43, 44, 45].map(x => [].concat(x).map(kor).join(', '));
   const engDays = [...range(1, 10, n => `키스타트 ${n}강`), ...range(1, 20, n => `키세이브 ${n}강`),
     ...range(1, 3, () => '키스타트·키세이브 복습'), ...range(1, 5, n => `ABPS VOCA ${n}강`)];
 
   const PLANS = {
     umy2ljojg5kh: { days: winter(korDays), off: OFF, months: {
-      '2027-01': '시·소설 1~24강, 강의 뒤에 같은 번호 워크북', '2027-02': '소설·비문학 25~45강, 강의 뒤에 같은 번호 워크북' } },
+      '2027-01': '시·소설 2~24강, 강의 뒤에 같은 번호 워크북', '2027-02': '소설·비문학 25~45강, 강의 뒤에 같은 번호 워크북' } },
     umy2lj0m8pyd: { days: winter(engDays), off: OFF, months: {
       '2027-01': '키스타트 10강 → 키세이브 1~10강, 프리퀀시 단어 매일 40개',
       '2027-02': '키세이브 11~20강 → 복습 → ABPS VOCA 1~5강, 프리퀀시 단어 매일 40개 (2/22에 1회독 끝)',
@@ -42,22 +42,23 @@
   };
   const of = i => i && i.custom && Object.prototype.hasOwnProperty.call(PLANS, i.id) ? PLANS[i.id] : null;
 
-  // 이번 주(월~일)에 들을 강의가 있으면 이번 주, 없으면 다음에 강의가 있는 주를 골라 계획 있는 일정을 요일별로 나눔.
-  // 계획이 다 끝났으면 일정을 그대로 돌려줌
+  // 이번 주(월~일)에 들을 강의가 있으면 계획 있는 일정을 요일별로 나눠 그날 강의를 적음.
+  // 이번 주에 강의가 없으면 일정은 그대로 두고, 시작 전이면 시작하는 날만 알려 줌
   function week(items, now) {
     const monday = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7);
     const mon = monday(now || new Date());
     const next = items.flatMap(i => of(i) ? Object.keys(of(i).days) : []).filter(k => k >= key(mon)).sort()[0];
     if (!next) return { items, label: '' };
-    const m = monday(parse(next)), dates = DAYS.map((_, k) => new Date(m.getFullYear(), m.getMonth(), m.getDate() + k));
-    const md = d => d.getMonth() + 1 + '/' + d.getDate();
+    const md = d => d.getMonth() + 1 + '/' + d.getDate(), first = parse(next);
+    if (key(monday(first)) !== key(mon)) return { items, label: `인강은 ${md(first)}(${DAYS[(first.getDay() + 6) % 7]})부터 시작해요` };
+    const dates = DAYS.map((_, k) => new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + k));
     return {
       items: items.flatMap(i => {
         const p = of(i);
         if (!p) return [i];
         return i.days.map(d => { const k = key(dates[DAYS.indexOf(d)]); return { ...i, days: [d], note: [p.days[k] || p.off[k], i.note].filter(Boolean).join(' · ') }; });
       }),
-      label: `${key(m) === key(mon) ? '이번 주' : '다음 강의 주'} (${md(dates[0])}~${md(dates[6])}) 인강`
+      label: `이번 주 (${md(dates[0])}~${md(dates[6])}) 인강`
     };
   }
   window.Plan = { of, week };
