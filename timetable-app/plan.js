@@ -24,7 +24,10 @@
     'Nice to meet you, 독서!', '계획된 각본 속 핵심 정보', '접속어와 지시어', '정보의 의미 관계', '사실적 읽기', '추론적 읽기', '비판적 읽기', '지문 패턴 1', '지문 패턴 2', '지문 패턴 3', '지문 패턴 4', '지문 패턴 5', '문제 패턴 1', '문제 패턴 2', '문제 패턴 3'];
   const kor = n => `${n}강 ${KOR[n - 1]}`;
   // 1강은 이미 들음. 월·수·금 2강씩, 마지막 이틀은 1강씩 (화·목 오전은 학원 가기 전 수학 숙제)
-  const korDays = [...range(1, 21, n => `${kor(2 * n)}, ${kor(2 * n + 1)}`), kor(44), kor(45)];
+  const korNo = [...range(1, 21, n => [2 * n, 2 * n + 1]), [44], [45]];
+  // 숙제는 그날 들은 강의와 같은 번호의 워크북 단원. 금요일은 시간이 달라 일정이 따로라 요일로 나눔
+  const korHw = winter(korNo.map(x => `워크북 ${x.join('·')}강 풀고 채점, 틀린 개념 다시`), [1, 3, 5]);
+  const only = (days, f) => Object.fromEntries(Object.entries(days).filter(([k]) => f(parse(k).getDay())));
 
   // 션티: 하루에 [강의, 그날 숙제]. 키세이브는 OT 기준 18강 안팎(인트로, 어휘 5, 구문 5, 듣기 2, 독해 5)에 3등급 정복 테스트 2회
   const part = n => n < 2 ? '인트로' : n < 7 ? '어휘' : n < 12 ? '구문' : n < 14 ? '듣기' : '독해';
@@ -48,8 +51,8 @@
   }
 
   const PLANS = {
-    umy2ljojg5kh: { days: winter(korDays, [1, 3, 5]), off: OFF, months: {
-      '2027-01': '시·소설 2~25강, 강의 뒤에 같은 번호 워크북', '2027-02': '소설·비문학 26~45강, 강의 뒤에 같은 번호 워크북' } },
+    umy2ljojg5kh: { days: winter(korNo.map(x => x.map(kor).join(', ')), [1, 3, 5]), off: OFF, months: {
+      '2027-01': '시·소설 2~25강, 들은 날 같은 번호 워크북', '2027-02': '소설·비문학 26~45강, 들은 날 같은 번호 워크북' } },
     umy2lj0m8pyd: { days: winter(eng.map(x => x[0])), off: OFF, months: {
       '2027-01': '키스타트 10강 → 키세이브 1~10강, 프리퀀시 단어 매일 40개',
       '2027-02': '키세이브 11~18강 → 3등급 정복 테스트 2회 → 복습 → ABPS VOCA 1~5강, 프리퀀시 단어 매일 40개 (2/22에 1회독 끝)',
@@ -57,6 +60,8 @@
       '2027-05': '키스키마 21강 (주 3강, 6월까지)', '2027-06': '키스키마 마무리',
       '2027-07': '여름방학에 키솔루션 22강 시작', '2027-08': '키솔루션 마무리', '2027-09': '키센스 출시 (중하순 예정)',
       '2027-10': '키센스 15~20강 시작', '2027-11': '키센스 마무리 (중순까지)' } },
+    uhwyoonmw27: { days: only(korHw, w => w !== 5), off: OFF, months: {} },
+    uhwyoonfri27: { days: only(korHw, w => w === 5), off: OFF, months: {} },
     uhwkiss27win: { days: words(winter(eng.map(x => x[1]))), off: OFF, months: {} }
   };
   const of = i => i && i.custom && Object.prototype.hasOwnProperty.call(PLANS, i.id) ? PLANS[i.id] : null;
